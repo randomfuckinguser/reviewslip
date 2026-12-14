@@ -1515,6 +1515,58 @@ body:has(.app) {
   }
 }
 
+/* The same cards for a room's rate terms wherever the room is narrow, not
+   only on a phone: on Online Booking two rooms share a row, and the table's
+   minimum width ran past its card and scrolled the whole page sideways. The
+   room card is the container (MarketListing.module.css, .room). */
+@container (max-width: 600px) {
+  .app .terms-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .app .terms-table thead {
+    display: none;
+  }
+
+  .app .terms-table tbody {
+    display: block;
+  }
+
+  .app .terms-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem 0.75rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .app .terms-table td {
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  .app .terms-table td:nth-child(1) {
+    font-weight: 600;
+  }
+
+  .app .terms-table td:nth-child(2) {
+    justify-self: end;
+  }
+
+  .app .terms-table td:nth-child(3),
+  .app .terms-table td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .app .terms-table select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* The standards kit                                                          */
 /* -------------------------------------------------------------------------- */
@@ -1533,7 +1585,10 @@ body:has(.app) {
   text-overflow: clip !important;
 }
 
-.app :is(label, .bl-control, [class*="field"]):has(> :is(input, select, textarea)) {
+/* Only round a box somebody types or picks in. A label round a tick box or a
+   radio is the box and its words on one line, laid out by its own screen;
+   matching it here put every tick box on a row of its own above its words. */
+.app :is(label, .bl-control, [class*="field"]):has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea)) {
   display: grid;
   gap: 6px;
   align-content: start;
