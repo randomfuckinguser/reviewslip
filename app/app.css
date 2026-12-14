@@ -218,6 +218,10 @@ body:has(.app) {
 
 .nav-group {
   display: grid;
+  /* The column is the sidebar's width, never its longest name: a long
+     business name widened it, ran under the scrollbar and was cut mid-word
+     instead of ending in "…". */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 
@@ -1258,6 +1262,12 @@ body:has(.app) {
 
   .app[data-drawer="open"] .drawer-btn {
     left: calc(var(--sidebar-width) + 6px);
+  }
+
+  /* An open booking covers the page on a phone, and the Menu button sat on
+     its title. The panel's own Close is the way back. */
+  body.has-side-panel .drawer-btn {
+    display: none;
   }
 
   /* Room for the Menu button at the header's left edge. */
@@ -3112,6 +3122,7 @@ body.has-side-panel .app .tl-notes {
    payment at the other end, like an invoice's status and payment due. */
 .app .bp-band {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
@@ -3129,8 +3140,28 @@ body.has-side-panel .app .tl-notes {
 
 .app .bp-pick {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 0.45rem;
+}
+
+/* A status is read whole: on a phone the two dropdowns were squeezed to
+   "Checked" and "Not Pa". Where they do not fit side by side the payment
+   goes to its own line and each takes the width. Written out in full to
+   outweigh "a field fills its column" in the standards kit, whose width 100%
+   pushed the Payment caption off the left edge. */
+.app .bp-band label.bp-pick > select {
+  flex: 1 0 auto;
+  width: auto;
+  min-width: 8.5rem;
+}
+
+.app .bp-band-label {
+  flex-shrink: 0;
+}
+
+.app .bp-pick-pay {
+  justify-content: flex-end;
 }
 
 .app .bp-band-label {
