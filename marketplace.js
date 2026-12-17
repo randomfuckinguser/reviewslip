@@ -386,6 +386,8 @@ async function venue(slug, stay = null) {
     // Off the search: the page is kept out of search engines and has no way
     // back to the search results.
     listed: subscriber.market_listed === true,
+    // Takes hire requests too: the page links to them.
+    hire: subscriber.hire_enabled === true,
     currency: currencyOf(subscriber),
     reviewUrl: publicUrl(subscriber.slug),
     profile,

@@ -4,7 +4,8 @@ const express = require('express');
 
 const market = require('./market');
 const marketplace = require('./marketplace');
-const venueEvents = require('./venueevents');
+const hire = require('./hire');
+const { one } = require('./db');
 const emails = require('./emails');
 const mailer = require('./mailer');
 const tariff = require('./tariff');
@@ -192,125 +193,140 @@ router.post('/venues/:slug/bookings', async (req, res, next) => {
   }
 });
 
-/* ------------------------------------------------------------------ events */
+/* -------------------------------------------------------------------- hire */
 
-/** What is on at a venue: its events on sale, from today. */
-router.get('/venues/:slug/events', async (req, res, next) => {
+/** A business's hire page: what it offers and the days already booked. */
+router.get('/venues/:slug/hire', async (req, res, next) => {
   try {
-    const venue = await marketplace.bookableVenue(req.params.slug);
-    if (!venue) return res.status(404).json({ error: 'No such venue on Reviewslip.' });
-    res.json({ venue: { slug: venue.slug, name: venue.name, listed: venue.market_listed === true }, ...(await venueEvents.upcoming(venue.id)) });
+    const business = await hire.hireable(req.params.slug);
+    if (!business) return res.status(404).json({ error: 'This business does not take bookings on Reviewslip.' });
+    res.json(await hire.publicPage(business));
   } catch (err) {
     next(err);
   }
 });
 
-/** One event and its tickets. Drafts are not shown; cancelled and past ones say so. */
-router.get('/venues/:slug/events/:id', async (req, res, next) => {
+/** A request to book the business. It answers by email; nothing is held yet. */
+router.post('/venues/:slug/hire', async (req, res, next) => {
   try {
-    const venue = await marketplace.bookableVenue(req.params.slug);
-    const id = Number(req.params.id);
-    const found = venue && Number.isSafeInteger(id) ? await venueEvents.publicEvent(venue.id, id) : null;
-    if (!found) return res.status(404).json({ error: 'No such event.' });
-    res.json({ venue: { slug: venue.slug, name: venue.name, listed: venue.market_listed === true }, ...found });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/venues/:slug/events/:id/bookings', async (req, res, next) => {
-  try {
-    if (throttled(`market:event:${req.params.slug}:${req.ip}`, { max: 10 })) {
+    if (throttled(`market:hire:${req.params.slug}:${req.ip}`, { max: 10 })) {
       return res.status(429).json({ error: 'Too many tries. Wait a minute and try again.' });
     }
-    const venue = await marketplace.bookableVenue(req.params.slug);
-    const id = Number(req.params.id);
-    if (!venue || !Number.isSafeInteger(id)) return res.status(404).json({ error: 'No such event.' });
-    const guest = market.validateGuest(req.body.guest);
-    if (!guest.ok) return res.status(400).json({ error: guest.error });
-    const lines = venueEvents.checkLines(req.body.lines);
-    if (!lines.ok) return res.status(400).json({ error: lines.error });
+    const business = await hire.hireable(req.params.slug);
+    if (!business) return res.status(404).json({ error: 'This business does not take bookings on Reviewslip.' });
+    const job = hire.checkJob(req.body);
+    if (!job.ok) return res.status(400).json({ error: job.error });
+    const contact = hire.checkContact(req.body.contact, { strict: true });
+    if (!contact.ok) return res.status(400).json({ error: contact.error });
 
-    const booked = await venueEvents.book({
-      subscriberId: venue.id,
-      eventId: id,
-      lines: lines.lines,
-      guest: guest.guest,
-      expectTotalMinor: req.body.expectTotalMinor,
+    const made = await hire.request({
+      subscriberId: business.id,
+      job: job.job,
+      contact: contact.contact,
       source: req.body.channel === 'website' ? 'website' : 'marketplace',
     });
 
-    const view = await venueEvents.view(booked.reference);
-    const link = `${SITE}/stays/tickets/${booked.reference}?k=${encodeURIComponent(booked.key || '')}`;
-    const when = `${view.event.day}, ${view.event.startsAt}${view.event.endsAt ? `–${view.event.endsAt}` : ''}`;
-    const tickets = view.lines.map((l) => `${l.qty} × ${l.name}`).join(', ');
-    const total = view.totalMinor === 0 ? 'Free' : money(view.currency, view.totalMinor);
-    const contact = [view.venue.contact.phone, view.venue.contact.email].filter(Boolean).join(' · ');
-
+    const found = await hire.get(business.id, made.id);
+    const r = found.request;
+    const profile = market.parseProfile(business.market_profile);
+    const common = {
+      business: business.name,
+      reference: r.reference,
+      name: r.name,
+      occasion: r.occasion,
+      when: hire.whenText(r),
+    };
     // After the commit and never fatal, as for a room.
     mailer
       .send({
-        to: guest.guest.email,
-        ...emails.eventBookingEmail({
-          venue: view.venue.name,
-          reference: booked.reference,
-          guestName: guest.guest.name,
-          title: view.event.title,
-          when,
-          tickets,
-          total,
-          payment: view.totalMinor === 0 ? 'Nothing to pay.' : `Pay ${total} at the venue.`,
-          link,
-          contact,
+        to: r.email,
+        ...emails.hireEmail({
+          ...common,
+          kind: 'received',
+          rows: hire.emailRows(r, found.currency),
+          link: `${SITE}/stays/hire/${r.reference}?k=${encodeURIComponent(made.key || '')}`,
+          contact: [profile.contact.phone, profile.contact.email].filter(Boolean).join(' · '),
         }),
       })
       .catch(() => {});
-    const after = await venueEvents.publicEvent(venue.id, id);
     marketplace
-      .venueEmail(venue.id)
+      .venueEmail(business.id)
       .then((to) =>
         mailer.send({
           to,
-          ...emails.eventBookingAlertEmail({
-            venue: view.venue.name,
-            reference: booked.reference,
-            guestName: guest.guest.name,
-            guestEmail: guest.guest.email,
-            guestPhone: guest.guest.phone,
-            title: view.event.title,
-            when,
-            tickets,
-            total,
-            left: after ? after.event.left : 0,
-            requests: guest.guest.requests,
+          ...emails.hireEmail({
+            ...common,
+            kind: 'new',
+            rows: hire.emailRows(r, found.currency, { contact: true }),
+            note: r.message,
+            link: `${SITE}/dashboard/${business.slug}/hire/${r.id}`,
           }),
         })
       )
       .catch(() => {});
 
-    res.status(201).json({ reference: booked.reference, key: booked.key });
+    res.status(201).json({ reference: made.reference, key: made.key });
   } catch (err) {
-    if (err.status === 409 && Number.isSafeInteger(err.totalMinor)) {
-      return res.status(409).json({ error: err.message, totalMinor: err.totalMinor });
-    }
     next(err);
   }
 });
 
-/** Tickets again, by reference and key. Every failure is the same 404. */
-router.get('/tickets/:reference', async (req, res, next) => {
+/** A request again, by reference and key. Every failure is the same 404. */
+router.get('/hire-requests/:reference', async (req, res, next) => {
   try {
     if (throttled(`market:view:${req.ip}`, { max: 60 })) {
       return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
     }
     const reference = String(req.params.reference || '').toUpperCase();
-    if (!market.opensBooking(reference, req.query.k)) {
-      return res.status(404).json({ error: 'No tickets with that reference.' });
-    }
-    const view = await venueEvents.view(reference);
-    if (!view) return res.status(404).json({ error: 'No tickets with that reference.' });
+    if (!market.opensBooking(reference, req.query.k)) return res.status(404).json({ error: 'No request with that reference.' });
+    const view = await hire.view(reference);
+    if (!view) return res.status(404).json({ error: 'No request with that reference.' });
     res.json(view);
   } catch (err) {
+    next(err);
+  }
+});
+
+/** The customer accepts the price sent, or cancels. The business hears of it. */
+router.post('/hire-requests/:reference', async (req, res, next) => {
+  try {
+    if (throttled(`market:hire-answer:${req.ip}`, { max: 20 })) {
+      return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+    }
+    const reference = String(req.params.reference || '').toUpperCase();
+    if (!market.opensBooking(reference, req.query.k)) return res.status(404).json({ error: 'No request with that reference.' });
+    const expect = req.body?.expectPriceMinor;
+    const moved = await hire.answer(reference, {
+      action: String(req.body?.action ?? ''),
+      expectPriceMinor: expect === undefined || expect === null || expect === '' ? null : Number(expect),
+    });
+    const found = await hire.get(moved.subscriberId, moved.id);
+    const r = found.request;
+    const business = await one('SELECT slug, name FROM subscribers WHERE id = $1', [moved.subscriberId]);
+    marketplace
+      .venueEmail(moved.subscriberId)
+      .then((to) =>
+        mailer.send({
+          to,
+          ...emails.hireEmail({
+            kind: moved.to === 'confirmed' ? 'accepted' : 'withdrawn',
+            business: business.name,
+            reference: r.reference,
+            name: r.name,
+            occasion: r.occasion,
+            when: hire.whenText(r),
+            status: moved.from,
+            rows: hire.emailRows(r, found.currency, { contact: true }),
+            link: `${SITE}/dashboard/${business.slug}/hire/${r.id}`,
+          }),
+        })
+      )
+      .catch(() => {});
+    res.json(await hire.view(reference));
+  } catch (err) {
+    if (err.status === 409 && Number.isSafeInteger(err.priceMinor)) {
+      return res.status(409).json({ error: err.message, priceMinor: err.priceMinor });
+    }
     next(err);
   }
 });

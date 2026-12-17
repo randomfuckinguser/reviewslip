@@ -1595,7 +1595,8 @@ const MIGRATIONS = [
     await c.query('ALTER TABLE subscribers ADD COLUMN direct_booking boolean NOT NULL DEFAULT false');
   },
 
-  // Events: a gig, a quiz night, a class. See venueevents.js. The day and times
+  // Events with tickets: a gig, a quiz night, a class (since replaced by hire,
+  // below; venueevents.js is gone). The day and times
   // are the venue's local ones. Ticket types carry their own price and an
   // optional limit; a booking's lines freeze the price it was sold at.
   async (c) => {
@@ -1655,6 +1656,65 @@ const MIGRATIONS = [
         PRIMARY KEY (booking_id, ticket_id)
       )`);
     await c.query('CREATE INDEX event_booking_lines_event ON event_booking_lines (event_id)');
+  },
+
+  // Hire: people booking the business to come to them (a mobile stage, a band,
+  // a DJ). See hire.js. Takes the place of the ticketed events above, whose
+  // tables go if nobody booked anything on them, and stay (unused) if anyone
+  // did, so no booking is lost.
+  async (c) => {
+    const booked = await c.query('SELECT 1 FROM event_bookings LIMIT 1');
+    if (!booked.rowCount) {
+      await c.query('DROP TABLE event_booking_lines, event_bookings, event_tickets, venue_events');
+    }
+    await c.query(`
+      ALTER TABLE subscribers
+        ADD COLUMN hire_enabled boolean NOT NULL DEFAULT false,
+        ADD COLUMN hire_intro text NOT NULL DEFAULT ''`);
+    await c.query(`
+      CREATE TABLE hire_packages (
+        id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        subscriber_id integer NOT NULL REFERENCES subscribers (id) ON DELETE CASCADE,
+        name          text NOT NULL,
+        description   text NOT NULL DEFAULT '',
+        from_minor    bigint CHECK (from_minor >= 0),
+        sort          integer NOT NULL DEFAULT 0
+      )`);
+    await c.query('CREATE INDEX hire_packages_subscriber ON hire_packages (subscriber_id)');
+    await c.query(`
+      CREATE TABLE hire_requests (
+        id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        subscriber_id integer NOT NULL REFERENCES subscribers (id) ON DELETE CASCADE,
+        reference     text NOT NULL UNIQUE,
+        status        text NOT NULL DEFAULT 'requested'
+                      CHECK (status IN ('requested', 'quoted', 'confirmed', 'declined', 'cancelled')),
+        source        text NOT NULL DEFAULT 'website',
+        first_day     date NOT NULL,
+        last_day      date NOT NULL,
+        starts_at     time,
+        ends_at       time,
+        occasion      text NOT NULL,
+        place         text NOT NULL,
+        audience      integer CHECK (audience > 0),
+        -- The name is kept, so a package taken away still reads on old requests.
+        package_id    integer REFERENCES hire_packages (id) ON DELETE SET NULL,
+        package_name  text,
+        message       text NOT NULL DEFAULT '',
+        name          text NOT NULL,
+        organisation  text,
+        email         text,
+        phone         text,
+        customer_id   integer,
+        price_minor   bigint CHECK (price_minor >= 0),
+        reply         text NOT NULL DEFAULT '',
+        cancelled_by  text CHECK (cancelled_by IN ('customer', 'business')),
+        replied_at    timestamptz,
+        confirmed_at  timestamptz,
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        updated_at    timestamptz NOT NULL DEFAULT now(),
+        CHECK (last_day >= first_day)
+      )`);
+    await c.query('CREATE INDEX hire_requests_days ON hire_requests (subscriber_id, first_day)');
   },
 ];
 

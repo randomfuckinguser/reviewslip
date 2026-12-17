@@ -57,7 +57,7 @@ const voicehub = require('./voicehub');
 const sharing = require('./sharing');
 const sharerules = require('./sharerules');
 const chats = require('./chats');
-const venueEvents = require('./venueevents');
+const hire = require('./hire');
 
 // The website: the phone lives beside its dashboard, at /phone/.
 const SITE_URL = String(process.env.SITE_URL || 'https://reviewslip.com').replace(/\/$/, '');
@@ -1140,7 +1140,7 @@ router.get(
   }
 );
 
-/* ------------------------------------------------------------------ events */
+/* -------------------------------------------------------------------- hire */
 
 /** A handler that answers JSON and passes errors on. */
 function handle(fn) {
@@ -1158,116 +1158,133 @@ function positiveId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-/**
- * The Events screen, the calendar and Today. ?from=&to= (YYYY-MM-DD) for a
- * stretch of days; ?when=upcoming|past for the list's halves.
- */
+/** Tell the customer what changed, after the commit and never fatal. */
+function hireMail(venue, kind, found) {
+  const r = found.request;
+  if (!r.email) return;
+  const key = market.accessKeyFor(r.reference) || '';
+  const profile = market.parseProfile(venue.market_profile);
+  mailer
+    .send({
+      to: r.email,
+      ...emails.hireEmail({
+        kind,
+        business: venue.name,
+        reference: r.reference,
+        name: r.name,
+        occasion: r.occasion,
+        when: hire.whenText(r),
+        rows: hire.emailRows(r, found.currency),
+        note: r.reply,
+        link: `${SITE_URL}/stays/hire/${r.reference}?k=${encodeURIComponent(key)}`,
+        contact: [profile.contact.phone, profile.contact.email].filter(Boolean).join(' · '),
+      }),
+    })
+    .catch(() => {});
+}
+
+/** The Hire screen, Today and the calendar: ?from=&to= (YYYY-MM-DD) for a stretch of days. */
 router.get(
-  '/businesses/:slug/events',
+  '/businesses/:slug/hire',
   requireAccount,
   requireOwnVenue,
   handle(async (req, res) => {
     const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
-    const when = ['upcoming', 'past'].includes(req.query.when) ? req.query.when : 'all';
-    res.json(await venueEvents.list(req.venue.id, { from: day(req.query.from), to: day(req.query.to), when }));
-  })
-);
-
-router.post(
-  '/businesses/:slug/events',
-  requireAccount,
-  requireOwnVenue,
-  handle(async (req, res) => {
-    const checked = venueEvents.checkEvent(req.body);
-    if (!checked.ok) return res.status(400).json({ error: checked.error });
-    const id = await venueEvents.create(req.venue.id, checked.event);
-    res.status(201).json({ id });
-  })
-);
-
-/** A reference typed or scanned at the door: which event, which booking. */
-router.get(
-  '/businesses/:slug/event-bookings/find',
-  requireAccount,
-  requireOwnVenue,
-  handle(async (req, res) => {
-    const found = await venueEvents.byReference(req.venue.id, req.query.reference);
-    if (!found) return res.status(404).json({ error: 'No tickets with that reference.' });
-    res.json({ bookingId: found.id, eventId: found.event_id });
+    res.json(await hire.list(req.venue.id, { from: day(req.query.from), to: day(req.query.to) }));
   })
 );
 
 router.get(
-  '/businesses/:slug/events/:id',
+  '/businesses/:slug/hire/settings',
   requireAccount,
   requireOwnVenue,
   handle(async (req, res) => {
-    const id = positiveId(req.params.id);
-    const found = id && (await venueEvents.get(req.venue.id, id));
-    if (!found) return res.status(404).json({ error: 'No such event.' });
-    res.json(found);
+    res.json(await hire.settings(req.venue.id));
   })
 );
 
 router.put(
-  '/businesses/:slug/events/:id',
+  '/businesses/:slug/hire/settings',
   requireAccount,
   requireOwnVenue,
   handle(async (req, res) => {
-    const id = positiveId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'No such event.' });
-    const checked = venueEvents.checkEvent(req.body);
+    const checked = hire.checkSettings(req.body);
     if (!checked.ok) return res.status(400).json({ error: checked.error });
-    await venueEvents.update(req.venue.id, id, checked.event);
-    res.json(await venueEvents.get(req.venue.id, id));
+    await hire.saveSettings(req.venue.id, checked.settings);
+    res.json(await hire.settings(req.venue.id));
   })
 );
 
-router.delete(
-  '/businesses/:slug/events/:id',
-  requireAccount,
-  requireOwnVenue,
-  handle(async (req, res) => {
-    const id = positiveId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'No such event.' });
-    await venueEvents.remove(req.venue.id, id);
-    res.status(204).end();
-  })
-);
-
-/** Tickets sold at the door or over the phone. Email and phone optional. */
+/** A job taken by phone or in person: booked at once. */
 router.post(
-  '/businesses/:slug/events/:id/bookings',
+  '/businesses/:slug/hire',
   requireAccount,
   requireOwnVenue,
   handle(async (req, res) => {
-    const id = positiveId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'No such event.' });
-    const guest = venueEvents.checkDeskGuest(req.body.guest);
-    if (!guest.ok) return res.status(400).json({ error: guest.error });
-    const lines = venueEvents.checkLines(req.body.lines);
-    if (!lines.ok) return res.status(400).json({ error: lines.error });
-    const booked = await venueEvents.book({
+    const job = hire.checkJob(req.body);
+    if (!job.ok) return res.status(400).json({ error: job.error });
+    const contact = hire.checkContact(req.body.contact, { strict: false });
+    if (!contact.ok) return res.status(400).json({ error: contact.error });
+    const price = hire.priceFrom(req.body);
+    if (!price.ok) return res.status(400).json({ error: price.error });
+    const id = await hire.createConfirmed({
       subscriberId: req.venue.id,
-      eventId: id,
-      lines: lines.lines,
-      guest: guest.guest,
-      source: 'desk',
+      job: job.job,
+      contact: contact.contact,
+      priceMinor: price.price,
     });
-    res.status(201).json({ id: booked.id, reference: booked.reference });
+    res.status(201).json({ id });
   })
 );
 
-/** Check in, undo it, or cancel. */
-router.post(
-  '/businesses/:slug/event-bookings/:id/status',
+router.get(
+  '/businesses/:slug/hire/:id',
   requireAccount,
   requireOwnVenue,
   handle(async (req, res) => {
     const id = positiveId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'No such booking.' });
-    await venueEvents.setBookingStatus(req.venue.id, id, String(req.body?.status ?? ''));
-    res.status(204).end();
+    const found = id && (await hire.get(req.venue.id, id));
+    if (!found) return res.status(404).json({ error: 'No such request.' });
+    res.json(found);
+  })
+);
+
+/** The details changed after a call. */
+router.put(
+  '/businesses/:slug/hire/:id',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such request.' });
+    const job = hire.checkJob(req.body);
+    if (!job.ok) return res.status(400).json({ error: job.error });
+    const contact = hire.checkContact(req.body.contact, { strict: false });
+    if (!contact.ok) return res.status(400).json({ error: contact.error });
+    await hire.update(req.venue.id, id, { job: job.job, contact: contact.contact });
+    res.json(await hire.get(req.venue.id, id));
+  })
+);
+
+/** Accept, send a price, decline or cancel; the customer hears of it by email. */
+router.post(
+  '/businesses/:slug/hire/:id/reply',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such request.' });
+    const price = hire.priceFrom(req.body);
+    if (!price.ok) return res.status(400).json({ error: price.error });
+    const moved = await hire.reply(req.venue.id, id, {
+      action: String(req.body?.action ?? ''),
+      priceMinor: price.price,
+      note: req.body?.note,
+    });
+    const found = await hire.get(req.venue.id, id);
+    const kind = hire.replyKind(moved);
+    if (kind) hireMail(req.venue, kind, found);
+    res.json(found);
   })
 );
 

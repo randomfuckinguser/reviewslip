@@ -245,71 +245,107 @@ function bookingAlertEmail(input) {
 }
 
 /**
- * Tickets for an event, confirmed — to the guest. The reference is what they
- * show at the door.
+ * Hire requests: every message either side gets as one goes back and forth.
+ *
+ * `to` is who reads it: the customer who asked, or the business they asked.
+ * The rows are the job itself (what, when, where, the price), so the message
+ * is enough on its own; the link opens the request, with the buttons.
  */
-function eventBookingEmail(input) {
-  const place = clean(input.venue, 120);
-  const who = clean(input.guestName, 120);
-  const title = clean(input.title, 120);
-  const subject = `Your tickets for ${title} at ${place} · ${input.reference}`;
-  const rows = [
-    ['Reference', input.reference],
-    ['Event', title],
-    ['When', input.when],
-    ['Tickets', clean(input.tickets, 400)],
-    ['Total', input.total],
-    ['Payment', input.payment],
-  ];
+const HIRE = {
+  received: {
+    to: 'customer',
+    subject: (i) => `Request sent to ${i.business} · ${i.reference}`,
+    lead: (i) => `Your request is with ${i.business}. They will reply by email: they can accept it, send you a price, or say they cannot make it.`,
+    link: 'See your request',
+  },
+  new: {
+    to: 'business',
+    subject: (i) => `Hire request: ${i.occasion}, ${i.when} · ${i.reference}`,
+    lead: (i) => `${i.name} would like to book ${i.business}. Accept it, send a price or decline it on the request's page.`,
+    link: 'Open the request',
+  },
+  quoted: {
+    to: 'customer',
+    subject: (i) => `${i.business} sent a price · ${i.reference}`,
+    lead: (i) => `${i.business} sent a price for ${i.occasion}. Accept it on your request's page to book the date.`,
+    link: 'See the price and accept',
+  },
+  confirmed: {
+    to: 'customer',
+    subject: (i) => `Booked: ${i.business} for ${i.occasion} · ${i.reference}`,
+    lead: (i) => `${i.business} is booked for ${i.occasion}. The date is held for you.`,
+    link: 'See your booking',
+  },
+  declined: {
+    to: 'customer',
+    subject: (i) => `${i.business} cannot take this booking · ${i.reference}`,
+    lead: (i) => `${i.business} cannot take your booking for ${i.occasion}.`,
+    link: 'See your request',
+  },
+  cancelled: {
+    to: 'customer',
+    subject: (i) => `${i.business} cancelled your booking · ${i.reference}`,
+    lead: (i) => `${i.business} cancelled your booking for ${i.occasion}.`,
+    link: 'See your request',
+  },
+  accepted: {
+    to: 'business',
+    subject: (i) => `Price accepted: ${i.occasion}, ${i.when} · ${i.reference}`,
+    lead: (i) => `${i.name} accepted your price. The date is booked and on your calendar.`,
+    link: 'Open the booking',
+  },
+  withdrawn: {
+    to: 'business',
+    subject: (i) => `Cancelled by ${i.name}: ${i.occasion}, ${i.when} · ${i.reference}`,
+    lead: (i) => `${i.name} cancelled ${i.status === 'confirmed' ? 'their booking' : 'their request'}. The date is free again.`,
+    link: 'Open the request',
+  },
+};
+
+/**
+ * @param {{kind: keyof HIRE, business: string, reference: string, name: string,
+ *   occasion: string, when: string, status?: string, rows: [string, string][],
+ *   note?: string, link: string, contact?: string}} input
+ */
+function hireEmail(input) {
+  const kind = HIRE[input.kind];
+  const i = {
+    ...input,
+    business: clean(input.business, 120),
+    name: clean(input.name, 120),
+    occasion: clean(input.occasion, 120),
+  };
+  const rows = input.rows.map(([label, value]) => [label, clean(value, 1000)]);
+  const note = input.note ? clean(input.note, 2000) : '';
+  const hello = kind.to === 'customer' ? (i.name ? `Hello ${i.name},` : 'Hello,') : '';
+  const sign = kind.to === 'customer' ? `— ${i.business}, through Reviewslip` : '— Reviewslip';
+  const noteLabel = kind.to === 'customer' ? `${i.business} wrote` : 'Their message';
   const text = [
-    who ? `Hello ${who},` : 'Hello,',
+    ...(hello ? [hello, ''] : []),
+    kind.lead(i),
     '',
-    `Your tickets for ${title} at ${place} are booked. Show the reference at the door.`,
-    '',
+    ...(note ? [`${noteLabel}: ${note}`, ''] : []),
     ...rows.map(([label, value]) => `${label}: ${value}`),
     '',
-    `See your booking: ${input.link}`,
-    input.contact ? `Questions? Contact ${place}: ${input.contact}` : '',
+    `${kind.link}: ${input.link}`,
+    input.contact ? `Questions? Contact ${i.business}: ${input.contact}` : '',
     '',
-    `— ${place}, booked through Reviewslip`,
+    sign,
   ].join('\n');
   const html = [
     '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.6;color:#1b2a23;max-width:34rem">',
-    `<p>${who ? `Hello ${escapeHtml(who)},` : 'Hello,'}</p>`,
-    `<p>Your tickets for <strong>${escapeHtml(title)}</strong> at <strong>${escapeHtml(place)}</strong> are booked. Show the reference at the door.</p>`,
+    hello ? `<p>${escapeHtml(hello)}</p>` : '',
+    `<p>${escapeHtml(kind.lead(i))}</p>`,
+    note ? `<p style="white-space:pre-line;border-left:3px solid #c9d3ce;padding-left:0.75rem">${escapeHtml(note)}</p>` : '',
     rowsHtml(rows),
-    `<p><a href="${escapeHtml(input.link)}">See your booking</a></p>`,
+    `<p><a href="${escapeHtml(input.link)}">${escapeHtml(kind.link)}</a></p>`,
     input.contact
-      ? `<p style="font-size:0.9em;color:#5a6b63">Questions? Contact ${escapeHtml(place)}: ${escapeHtml(input.contact)}</p>`
+      ? `<p style="font-size:0.9em;color:#5a6b63">Questions? Contact ${escapeHtml(i.business)}: ${escapeHtml(input.contact)}</p>`
       : '',
-    `<p style="font-size:0.9em;color:#5a6b63">— ${escapeHtml(place)}, booked through Reviewslip</p>`,
+    `<p style="font-size:0.9em;color:#5a6b63">${escapeHtml(sign)}</p>`,
     '</div>',
   ].join('');
-  return { subject, text, html };
-}
-
-/** The venue's notice of tickets booked online. */
-function eventBookingAlertEmail(input) {
-  const place = clean(input.venue, 120);
-  const title = clean(input.title, 120);
-  const subject = `Tickets booked: ${clean(input.guestName, 80)}, ${title} · ${input.reference}`;
-  const rows = [
-    ['Reference', input.reference],
-    ['Guest', [clean(input.guestName, 120), input.guestEmail, input.guestPhone].filter(Boolean).join(' · ')],
-    ['Event', `${title}, ${input.when}`],
-    ['Tickets', clean(input.tickets, 400)],
-    ['Total', input.total],
-    ['Places left', String(input.left)],
-    ...(input.requests ? [['Requests', clean(input.requests, 1000)]] : []),
-  ];
-  const text = [`Tickets for ${title} at ${place} were booked online.`, '', ...rows.map(([l, v]) => `${l}: ${v}`)].join('\n');
-  const html = [
-    '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.6;color:#1b2a23;max-width:34rem">',
-    `<p>Tickets for <strong>${escapeHtml(title)}</strong> at <strong>${escapeHtml(place)}</strong> were booked online.</p>`,
-    rowsHtml(rows),
-    '</div>',
-  ].join('');
-  return { subject, text, html };
+  return { subject: kind.subject(i), text, html };
 }
 
 /**
@@ -647,8 +683,7 @@ function codeEmail({ code, minutes }) {
 }
 
 module.exports = {
-  eventBookingEmail,
-  eventBookingAlertEmail,
+  hireEmail,
   chatEmail,
   chatReplyEmail,
   shareEmail,
