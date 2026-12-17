@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import PageHeader from "@/components/app-shell/PageHeader";
 import EmbedBuilder from "@/components/dashboard/EmbedBuilder";
-import type { EventList } from "@/lib/events";
+import type { HireSettings } from "@/lib/hire";
 import MarketListing, { type ListingDraft } from "@/components/dashboard/MarketListing";
 import MarketPhotos from "@/components/dashboard/MarketPhotos";
 import MarketRoom, { type PlanTerms } from "@/components/dashboard/MarketRoom";
@@ -48,12 +48,10 @@ export default async function OnlineBookingPage({
 
   const here = localizedPath(locale, `/dashboard/${slug}/bookings/online`);
   const base = `/businesses/${slug}/market`;
-  // Upcoming events on sale, sold out included (a cancellation reopens it),
-  // for the builder's Show list. None, or the call failing, leaves What's On
-  // as the one events choice.
-  const onSale = await call<EventList>(`/businesses/${slug}/events?when=upcoming`, { token })
-    .then((r) => r.events.filter((e) => e.status === "on_sale"))
-    .catch(() => []);
+  // Whether the hire request form is one of the builder's choices.
+  const hireOn = await call<HireSettings>(`/businesses/${slug}/hire/settings`, { token })
+    .then((r) => r.enabled)
+    .catch(() => false);
 
   /** Every action here: signed in, one call, the page re-read, any error as text. */
   async function act(path: string, method: string, body?: unknown): Promise<{ error?: string }> {
@@ -143,12 +141,12 @@ export default async function OnlineBookingPage({
             public/embed.js does the rest. */}
         <section className="group-box" aria-labelledby="embed-title" data-tour="ob-embed">
           <h2 id="embed-title">On Your Website</h2>
-          {bookable ? (
+          {bookable || hireOn ? (
             <EmbedBuilder
               slug={slug}
               siteUrl={SITE_URL}
-              rooms={data.rooms.map((r) => ({ id: r.id, name: r.name }))}
-              events={onSale.map((e) => ({ id: e.id, title: e.title, day: e.day }))}
+              rooms={bookable ? data.rooms.map((r) => ({ id: r.id, name: r.name })) : null}
+              hire={hireOn}
             />
           ) : (
             <p className={styles.hint} style={{ margin: 0 }}>

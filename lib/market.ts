@@ -86,6 +86,8 @@ export interface Venue {
   place: string | null;
   /** On the Reviewslip search; false for a venue booking on its own website only. */
   listed: boolean;
+  /** Takes hire requests: its page links to them. */
+  hire: boolean;
   currency: string;
   reviewUrl: string;
   profile: MarketProfile;

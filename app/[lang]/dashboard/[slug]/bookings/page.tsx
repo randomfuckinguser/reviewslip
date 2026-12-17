@@ -17,7 +17,7 @@ import {
   venueName,
 } from "@/lib/customer";
 import { isLocale, type Locale } from "@/lib/i18n/config";
-import type { EventList } from "@/lib/events";
+import { HIRE_STATE, hireTimes, type HireList } from "@/lib/hire";
 import { localizedPath } from "@/lib/i18n/routing";
 import { shift, todayAt } from "@/lib/nights";
 
@@ -59,20 +59,22 @@ export default async function TodayPage({
   let day: DayView;
   let rooms: { groups: RoomGroup[]; rooms: Room[] };
   let plans: { plans: RatePlan[] };
-  let events: EventList;
   try {
-    [day, rooms, plans, events] = await Promise.all([
+    [day, rooms, plans] = await Promise.all([
       call<DayView>(`/businesses/${slug}/day?date=${date}`, { token }),
       call<{ groups: RoomGroup[]; rooms: Room[] }>(`/businesses/${slug}/rooms`, {
         token,
       }),
       call<{ plans: RatePlan[] }>(`/businesses/${slug}/rates`, { token }),
-      call<EventList>(`/businesses/${slug}/events?from=${date}&to=${date}`, { token }),
     ]);
   } catch (err) {
     if ((err as { status?: number }).status === 404) notFound();
     throw err;
   }
+  // Apart from the rest, so a hire hiccup never takes Today down with it.
+  const hire = await call<HireList>(`/businesses/${slug}/hire?from=${date}&to=${date}`, { token }).catch(
+    (): HireList => ({ today: date, currency: "", requests: [] })
+  );
 
   const here = localizedPath(locale, `/dashboard/${slug}/bookings`);
 
@@ -232,25 +234,27 @@ export default async function TodayPage({
       </div>
     ) : null}
 
-    {/* The day's events, so the desk knows who is coming for them. */}
-    {events.events.length > 0 ? (
-      <section className="container" aria-labelledby="today-ev-h" style={{ marginBottom: "1.25rem" }}>
+    {/* The day's hire jobs, and requests for it still open: where the crew
+        has to be. Nothing shows for a business that takes no hire bookings. */}
+    {hire.requests.length > 0 ? (
+      <section className="container" aria-labelledby="today-hire-h" style={{ marginBottom: "1.25rem" }}>
         <div className="container-head">
-          <h2 id="today-ev-h">
-            Events <span className="count">({events.events.length})</span>
+          <h2 id="today-hire-h">
+            Hire <span className="count">({hire.requests.length})</span>
           </h2>
         </div>
-        <ul className="today-events">
-          {events.events.map((e) => (
-            <li key={e.id}>
-              <span className="today-ev-time">{e.startsAt}</span>
-              <Link href={localizedPath(locale, `/dashboard/${slug}/events/${e.id}`)} className="today-ev-title">
-                {e.title}
+        <ul className="today-hire">
+          {hire.requests.map((r) => (
+            <li key={r.id}>
+              <span className="today-hire-time">{hireTimes(r.startsAt, r.endsAt) || "All day"}</span>
+              <Link href={localizedPath(locale, `/dashboard/${slug}/hire/${r.id}`)} className="today-hire-title">
+                {r.occasion}
               </Link>
-              <span className="today-ev-count">
-                {e.state === "cancelled"
-                  ? "Cancelled"
-                  : `${e.sold} booked · ${e.checkedIn} checked in · ${e.left} left`}
+              <span className="today-hire-where">
+                {r.place} · {r.organisation || r.name}
+              </span>
+              <span className="bp-pill" data-tone={HIRE_STATE[r.state].tone}>
+                {HIRE_STATE[r.state].label}
               </span>
             </li>
           ))}

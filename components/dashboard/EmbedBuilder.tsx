@@ -14,7 +14,7 @@ const KINDS: { id: Kind; label: string; hint: string }[] = [
     id: "page",
     label: "Booking Page",
     hint:
-      "Your rooms or events, prices and booking as part of a page on your website. Paste it where they should go: a Custom HTML block on WordPress, an Embed element on Wix, a Code block on Squarespace.",
+      "Your rooms and booking, or your hire request form, as part of a page on your website. Paste it where they should go: a Custom HTML block on WordPress, an Embed element on Wix, a Code block on Squarespace.",
   },
   {
     id: "button",
@@ -40,20 +40,20 @@ export default function EmbedBuilder({
   slug,
   siteUrl,
   rooms,
-  events = [],
+  hire = false,
 }: {
   slug: string;
   siteUrl: string;
-  rooms: { id: number; name: string }[];
-  /** Events on sale, for an embed or link to one of them. */
-  events?: { id: number; title: string; day: string }[];
+  /** Room types, for a page or link to one of them; null when rooms are not booked online. */
+  rooms: { id: number; name: string }[] | null;
+  /** Whether the business takes hire requests: the request form is a choice. */
+  hire?: boolean;
 }) {
   const [kind, setKind] = useState<Kind>("page");
-  // "" every room type, "room:4" one, "events" What's On, "event:7" one event.
-  const [show, setShow] = useState("");
+  // "" every room type, "room:4" one, "hire" the hire request form.
+  const [show, setShow] = useState(rooms ? "" : "hire");
   const room = show.startsWith("room:") ? show.slice(5) : "";
-  const eventId = show.startsWith("event:") ? show.slice(6) : "";
-  const eventsPath = show === "events" ? "/events" : eventId ? `/events/${eventId}` : "";
+  const showPath = show === "hire" ? "/hire" : "";
   const [lang, setLang] = useState("");
   const [theme, setTheme] = useState<Theme>("light");
   const [accent, setAccent] = useState("");
@@ -69,15 +69,14 @@ export default function EmbedBuilder({
     `data-venue="${slug}"`,
     kind === "button" ? 'data-mode="button"' : "",
     room ? `data-room="${room}"` : "",
-    show === "events" ? 'data-show="events"' : "",
-    eventId ? `data-event="${eventId}"` : "",
+    show === "hire" ? 'data-show="hire"' : "",
     lang ? `data-lang="${lang}"` : "",
     hex ? `data-accent="${hex}"` : "",
     theme !== "light" ? `data-theme="${theme}"` : "",
   ].filter(Boolean);
   const code =
     kind === "link"
-      ? `${siteUrl}${prefix}/stays/${slug}${eventsPath}${room ? `#room-${room}` : ""}`
+      ? `${siteUrl}${prefix}/stays/${slug}${showPath}${room ? `#room-${room}` : ""}`
       : `<div ${attrs.join(" ")}></div>\n<script src="${siteUrl}/embed.js" async></script>`;
 
   // What the guest sees, on this site, so it works before anything is live.
@@ -87,8 +86,8 @@ export default function EmbedBuilder({
   if (theme !== "light") query.set("theme", theme);
   const preview =
     kind === "link"
-      ? `${prefix}/stays/${slug}${eventsPath}${room ? `#room-${room}` : ""}`
-      : `${prefix}/stays/${slug}${eventsPath}?${query}`;
+      ? `${prefix}/stays/${slug}${showPath}${room ? `#room-${room}` : ""}`
+      : `${prefix}/stays/${slug}${showPath}?${query}`;
 
   async function copy() {
     try {
@@ -117,22 +116,21 @@ export default function EmbedBuilder({
         <label className={styles.field}>
           Show
           <select value={show} onChange={(e) => setShow(e.target.value)}>
-            <optgroup label="Rooms">
-              <option value="">All Room Types</option>
-              {rooms.map((r) => (
-                <option key={r.id} value={`room:${r.id}`}>
-                  {r.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Events">
-              <option value="events">What&apos;s On: Every Event</option>
-              {events.map((ev) => (
-                <option key={ev.id} value={`event:${ev.id}`}>
-                  {ev.title} ({ev.day})
-                </option>
-              ))}
-            </optgroup>
+            {rooms ? (
+              <optgroup label="Rooms">
+                <option value="">All Room Types</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={`room:${r.id}`}>
+                    {r.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {hire ? (
+              <optgroup label="Hire">
+                <option value="hire">Hire Request Form</option>
+              </optgroup>
+            ) : null}
           </select>
         </label>
       </div>

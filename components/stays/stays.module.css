@@ -1202,9 +1202,9 @@
   }
 }
 
-/* ------------------------------------------------------------------ events */
+/* -------------------------------------------------------------------- hire */
 
-.eventList {
+.packageList {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1212,130 +1212,43 @@
   gap: 0.6rem;
 }
 
-.eventCard {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: inherit;
-  text-decoration: none;
-  background: var(--background);
-  transition: border-color 0.15s;
-}
-
-.eventCard:hover {
-  border-color: var(--foreground);
-}
-
-.eventDate {
-  display: grid;
-  justify-items: center;
-  min-width: 3.25rem;
-  padding: 0.35rem 0.4rem;
-  border-radius: 8px;
-  background: var(--muted);
-  line-height: 1.1;
-}
-
-.eventMonth {
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.eventDay {
-  font-size: 1.4rem;
-  font-weight: 700;
-}
-
-.eventInfo {
+.package {
   display: grid;
   gap: 0.15rem;
-  min-width: 0;
-}
-
-.eventTitle {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.eventMeta {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   font-size: 0.875rem;
-  color: var(--muted-foreground);
 }
 
-.eventPrice {
-  display: grid;
-  justify-items: end;
-  gap: 0.1rem;
+.packageHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
   font-weight: 600;
+}
+
+.packageHead span:last-child {
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.eventLeft {
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--warning);
-}
-
-.eventSoldOut {
-  font-size: 0.875rem;
+.package p {
+  margin: 0;
   color: var(--muted-foreground);
 }
 
-.ticketRows {
-  display: grid;
-  gap: 0;
+.said {
+  margin: 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--border);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
-.ticketRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.ticketRow:last-child {
-  border-bottom: 0;
-}
-
-.ticketName {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.ticketName strong {
-  font-weight: 600;
-}
-
-.ticketName span {
-  font-size: 0.875rem;
-  color: var(--muted-foreground);
-}
-
-.qr {
-  display: block;
-  width: 10rem;
-  height: 10rem;
-  margin: 0.75rem auto 0;
-  background: #fff;
-  padding: 0.5rem;
-  border-radius: 8px;
-}
-
-@media (max-width: 480px) {
-  .eventCard {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .eventPrice {
-    grid-column: 2;
-    justify-items: start;
-  }
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
 }

@@ -26,7 +26,7 @@ import {
   todayAt,
 } from "@/lib/nights";
 import { isLocale, type Locale } from "@/lib/i18n/config";
-import { EVENT_STATE, eventDay, type EventList } from "@/lib/events";
+import { HIRE_STATE, hireDays, hireTimes, type HireList } from "@/lib/hire";
 import { localizedPath } from "@/lib/i18n/routing";
 
 export const metadata: Metadata = {
@@ -78,20 +78,22 @@ export default async function CalendarPage({
 
   let data: CalendarWindow;
   let plans: { plans: RatePlan[] };
-  let events: EventList;
   try {
-    [data, plans, events] = await Promise.all([
+    [data, plans] = await Promise.all([
       call<CalendarWindow>(
         `/businesses/${slug}/calendar?start=${start}&days=${days}`,
         { token }
       ),
       call<{ plans: RatePlan[] }>(`/businesses/${slug}/rates`, { token }),
-      call<EventList>(`/businesses/${slug}/events?from=${start}&to=${shift(start, days - 1)}`, { token }),
     ]);
   } catch (err) {
     if ((err as { status?: number }).status === 404) notFound();
     throw err;
   }
+  // Apart from the rest, so a hire hiccup never takes the calendar down.
+  const hire = await call<HireList>(`/businesses/${slug}/hire?from=${start}&to=${shift(start, days - 1)}`, {
+    token,
+  }).catch((): HireList => ({ today: start, currency: "", requests: [] }));
 
   const here = localizedPath(locale, `/dashboard/${slug}/bookings/calendar`);
 
@@ -302,25 +304,23 @@ export default async function CalendarPage({
 
     <RoomTypeFilter groups={groups} />
 
-    {/* The month's events, beside the rooms: a chip each, opening its guest list. */}
-    {events.events.length > 0 ? (
-      <nav className="cal-events" aria-label="Events this month">
-        <span className="cal-events-h">Events</span>
-        {events.events.map((e) => (
+    {/* The month's hire jobs and open requests, beside the rooms: a chip each. */}
+    {hire.requests.length > 0 ? (
+      <nav className="cal-hire" aria-label="Hire this month">
+        <span className="cal-hire-h">Hire</span>
+        {hire.requests.map((r) => (
           <Link
-            key={e.id}
-            className="cal-event"
-            data-state={e.state}
-            href={localizedPath(locale, `/dashboard/${slug}/events/${e.id}`)}
-            title={`${e.title}: ${EVENT_STATE[e.state].label}, ${e.sold} of ${e.capacity} booked`}
+            key={r.id}
+            className="cal-hire-job"
+            data-state={r.state}
+            href={localizedPath(locale, `/dashboard/${slug}/hire/${r.id}`)}
+            title={`${r.occasion}, ${r.place}: ${HIRE_STATE[r.state].label}`}
           >
-            <span className="cal-event-when">
-              {eventDay(e.day, false)} {e.startsAt}
+            <span className="cal-hire-when">
+              {hireDays(r.firstDay, r.lastDay).replace(/ \d{4}$/, "")} {hireTimes(r.startsAt, r.endsAt)}
             </span>
-            <span className="cal-event-title">{e.title}</span>
-            <span className="cal-event-count">
-              {e.state === "cancelled" ? "Cancelled" : `${e.sold}/${e.capacity}`}
-            </span>
+            <span className="cal-hire-title">{r.occasion}</span>
+            <span className="cal-hire-state">{HIRE_STATE[r.state].label}</span>
           </Link>
         ))}
       </nav>

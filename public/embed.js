@@ -9,10 +9,9 @@
  *   data-place    every venue, starting with this search ("Chiang Mai").
  *   data-room     one room type's number: that room only, as on a room's own
  *                 page. Needs data-venue.
- *   data-show     rooms (default) or events: the venue's What's On, every
- *                 event on sale with its tickets. Needs data-venue.
- *   data-event    one event's number: that event and its tickets only, as on
- *                 a gig's own page. Needs data-venue.
+ *   data-show     rooms (default) or hire: the request form for booking the
+ *                 business to come to an event (a stage, a band, a DJ).
+ *                 Needs data-venue.
  *   data-mode     page (default): the booking pages in the page, as tall as
  *                 they are. button: a Book Now button that opens them over the
  *                 page, for a header, a room's page or anywhere short of room.
@@ -66,13 +65,11 @@
     var place = (el.getAttribute("data-place") || "").trim();
     var room = (el.getAttribute("data-room") || "").trim();
     var show = (el.getAttribute("data-show") || "").trim().toLowerCase();
-    var eventId = (el.getAttribute("data-event") || "").trim();
     var accent = accentOf(el);
     var lang = langOf(el);
     // English pages have no language prefix on reviewslip.com.
     var path = (lang === "en" ? "" : "/" + lang) + (venue ? "/stays/" + encodeURIComponent(venue) : "/stays");
-    if (venue && /^\d{1,9}$/.test(eventId)) path += "/events/" + eventId;
-    else if (venue && show === "events") path += "/events";
+    if (venue && show === "hire") path += "/hire";
     var query = ["embed=1"];
     if (venue) query.push("venue=" + encodeURIComponent(venue));
     if (venue && /^\d{1,9}$/.test(room)) query.push("onlyroom=" + room);

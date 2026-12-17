@@ -17,9 +17,7 @@ import {
 } from "lucide-react";
 
 import EmbedFrame from "@/components/stays/EmbedFrame";
-import EventCards from "@/components/stays/EventCards";
-import type { PublicEvent } from "@/lib/events";
-import { eventsText } from "@/lib/events-text";
+import { hireText } from "@/lib/hire-text";
 import StaySearch from "@/components/stays/StaySearch";
 import VoiceCall from "@/components/VoiceCall";
 import { Photo, RatingBadge } from "@/components/stays/bits";
@@ -80,16 +78,10 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
 
   const { venue, error } = await load(slug, stayQuery({ ...stay, q: "" }));
   if (!venue) notFound();
-  const e = eventsText(lang);
-  // What's on, unless this is the embed for one room. A venue with no events,
-  // or the events service not answering, just has no section.
-  const whatsOn =
-    embed.room === null
-      ? await market<{ currency: string; events: PublicEvent[] }>(`/venues/${encodeURIComponent(slug)}/events`).catch(
-          () => null
-        )
-      : null;
-  const upcoming = whatsOn?.events.slice(0, 4) ?? [];
+  const h = hireText(lang);
+  // A venue that also takes hire requests says so, unless this is the embed
+  // for one room.
+  const hireLink = venue.hire && embed.room === null ? withEmbed(localizedPath(lang, `/stays/${venue.slug}/hire`), embed) : null;
 
   const links = contactLinks(venue.profile.contact);
   // Every venue has a line on the softphone; its button shows only while
@@ -141,10 +133,10 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
             </div>
           </div>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            {upcoming.length > 0 && (
-              <a href="#events" className="btn">
-                {e.whatsOn}
-              </a>
+            {hireLink && (
+              <Link href={hireLink} className="btn">
+                {fill(h.bookUs, { business: venue.name })}
+              </Link>
             )}
             <a href="#rooms" className="btn btn-go">{t.roomsTitle}</a>
           </div>
@@ -291,23 +283,17 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
               ))}
             </section>
 
-            {upcoming.length > 0 && whatsOn && (
-              <section id="events" className={styles.section} aria-labelledby="events-title">
-                <h2 className={styles.h2} id="events-title">
-                  {e.whatsOn}
+            {hireLink && (
+              <section id="hire" className={styles.section} aria-labelledby="hire-title">
+                <h2 className={styles.h2} id="hire-title">
+                  {fill(h.hireHeading, { business: venue.name })}
                 </h2>
-                <EventCards
-                  events={upcoming}
-                  currency={whatsOn.currency}
-                  lang={lang}
-                  e={e}
-                  href={(id) => withEmbed(localizedPath(lang, `/stays/${venue.slug}/events/${id}`), embed)}
-                />
-                {whatsOn.events.length > upcoming.length && (
-                  <p style={{ margin: "0.75rem 0 0" }}>
-                    <Link href={withEmbed(localizedPath(lang, `/stays/${venue.slug}/events`), embed)}>{e.allEvents}</Link>
-                  </p>
-                )}
+                <p className={styles.muted} style={{ margin: "0 0 0.75rem" }}>
+                  {fill(h.lede, { business: venue.name })}
+                </p>
+                <Link href={hireLink} className="btn">
+                  {h.hireCta}
+                </Link>
               </section>
             )}
 

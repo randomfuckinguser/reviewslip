@@ -3590,14 +3590,35 @@ body.has-side-panel .app .tl-notes {
   overflow-wrap: anywhere;
 }
 
-/* Events: one event's glance panel and its guest list with the door. */
-.app .ev-glance {
+/* Hire: the request list, a request's reply panel, the settings. */
+.app .page-body.hire-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.app tr.is-muted td {
+  color: var(--muted-foreground);
+}
+
+.app :is(td, dd).mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--fs12);
+}
+
+/* Stacked, the answer comes first: replying is why the page was opened. */
+@media (max-width: 1100px) {
+  .app .hire-answer {
+    order: -1;
+  }
+}
+
+.app .hire-glance {
   display: grid;
   gap: 0;
   margin: 0;
 }
 
-.app .ev-glance > div {
+.app .hire-glance > div {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
@@ -3606,152 +3627,121 @@ body.has-side-panel .app .tl-notes {
   font-size: var(--fs14);
 }
 
-.app .ev-glance dt {
+.app .hire-glance dt {
   color: var(--muted-foreground);
 }
 
-.app .ev-glance dd {
+.app .hire-glance dd {
   margin: 0;
   font-weight: 500;
   text-align: right;
-}
-
-.app .ev-meter {
-  display: block;
-  width: 100%;
-  height: 0.5rem;
-  margin: 0.75rem 0 0.25rem;
-}
-
-.app .ev-types {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  font-size: var(--fs12);
-  color: var(--muted-foreground);
-}
-
-.app .ev-types li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.2rem 0;
-}
-
-.app .ev-share-h {
-  margin: 1rem 0 0.25rem;
-  font-size: var(--fs14);
-  font-weight: 600;
-}
-
-.app .ev-share {
-  margin: 0;
-  font-size: var(--fs14);
-  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 
-.app .ev-guests {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.app .ev-guests-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.app .ev-guests-bar .desk-find {
-  flex: 0 1 20rem;
-  min-width: 0;
-}
-
-.app .ev-said {
+.app .hire-said {
   margin: 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--border);
   font-size: var(--fs14);
-  color: var(--success, inherit);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
-.app .ev-said.is-bad {
-  color: var(--destructive);
-}
-
-.app .ev-sell {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.75rem;
+.app .hire-clash {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
+  border-left: 3px solid var(--warning, #b7791f);
   border-radius: 4px;
+  font-size: var(--fs14);
 }
 
-.app .ev-sell-who,
-.app .ev-sell-tickets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
-}
-
-.app .ev-sell label {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.app .ev-sell label > span {
-  font-size: var(--fs12);
+.app .hire-clash a {
   font-weight: 500;
 }
 
-.app .ev-sell-go {
+.app .hire-acts {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   justify-content: flex-end;
+  align-items: center;
   gap: 0.5rem;
 }
 
-.app .ev-sell-go > span {
+.app .hire-acts .hire-acts-gap {
   margin-right: auto;
+}
+
+/* The request form: two columns of fieldsets on a wide box, one on a narrow. */
+.app .hire-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.app .hire-form.is-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.5rem;
+}
+
+.app .hire-form.is-split > .hire-form-end {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .app .hire-form.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.app .hire-form > fieldset {
+  align-self: start;
+  align-content: start;
+}
+
+.app .hire-form legend {
   font-size: var(--fs14);
-  font-weight: 500;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 0.6rem;
 }
 
-.app .ev-contact {
-  display: block;
-  font-size: var(--fs12);
-  font-weight: 400;
-  color: var(--muted-foreground);
+/* Settings: each package a row of name and price, then its description. */
+.app .hire-packages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
 }
 
-.app .ev-acts {
-  white-space: nowrap;
-  text-align: right;
+.app .hire-packages > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem 32px;
+  gap: 0.5rem;
+  align-items: start;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.app .ev-acts .btn + .btn {
-  margin-left: 0.4rem;
+.app .hire-packages > li > textarea {
+  grid-column: 1 / 3;
 }
 
-.app tr.is-muted td {
-  color: var(--muted-foreground);
+.app .hire-packages input,
+.app .hire-packages textarea {
+  width: 100%;
+  min-width: 0;
 }
 
-.app td.mono {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: var(--fs12);
-}
-
-/* Today: the day's events, one line each. */
-.app .today-events {
+/* Today: the day's hire jobs, one line each. */
+.app .today-hire {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.app .today-events li {
+.app .today-hire li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -3761,27 +3751,30 @@ body.has-side-panel .app .tl-notes {
   font-size: var(--fs14);
 }
 
-.app .today-events li:last-child {
+.app .today-hire li:last-child {
   border-bottom: 0;
 }
 
-.app .today-ev-time {
+.app .today-hire-time {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  min-width: 3rem;
+  min-width: 5.5rem;
 }
 
-.app .today-ev-title {
+.app .today-hire-title {
   font-weight: 500;
 }
 
-.app .today-ev-count {
-  margin-left: auto;
+.app .today-hire-where {
   color: var(--muted-foreground);
 }
 
-/* Calendar: the month's events, a chip each. */
-.app .cal-events {
+.app .today-hire .bp-pill {
+  margin-left: auto;
+}
+
+/* Calendar: the month's hire jobs and open requests, a chip each. */
+.app .cal-hire {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3789,14 +3782,14 @@ body.has-side-panel .app .tl-notes {
   margin: 0 0 0.75rem;
 }
 
-.app .cal-events-h {
+.app .cal-hire-h {
   font-size: var(--fs12);
   font-weight: 600;
   color: var(--muted-foreground);
   margin-right: 0.25rem;
 }
 
-.app .cal-event {
+.app .cal-hire-job {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -3812,23 +3805,22 @@ body.has-side-panel .app .tl-notes {
   background: var(--card, transparent);
 }
 
-.app .cal-event:hover {
+.app .cal-hire-job:hover {
   background: var(--muted);
 }
 
-.app .cal-event[data-state="cancelled"],
-.app .cal-event[data-state="finished"],
-.app .cal-event[data-state="draft"] {
-  border-left-color: var(--border);
-  color: var(--muted-foreground);
+.app .cal-hire-job[data-state="requested"],
+.app .cal-hire-job[data-state="quoted"] {
+  border-left-style: dashed;
+  border-left-color: var(--muted-foreground);
 }
 
-.app .cal-event-when {
+.app .cal-hire-when {
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 
-.app .cal-event-title {
+.app .cal-hire-title {
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3836,34 +3828,6 @@ body.has-side-panel .app .tl-notes {
   max-width: 16rem;
 }
 
-.app .cal-event-count {
-  font-variant-numeric: tabular-nums;
+.app .cal-hire-state {
   color: var(--muted-foreground);
-}
-
-.app .page-body.ev-list {
-  display: grid;
-  gap: 1rem;
-}
-
-/* The ticket types: inputs that fill their cells, a narrow Sold. */
-.app table.ev-tickets.admin-table {
-  table-layout: fixed;
-  width: 100%;
-  min-width: 0;
-}
-
-.app table.ev-tickets td > input {
-  width: 100%;
-  min-width: 0;
-}
-
-.app table.ev-tickets th:nth-child(4),
-.app table.ev-tickets td:nth-child(4) {
-  width: 3.5rem;
-}
-
-.app table.ev-tickets th:nth-child(5),
-.app table.ev-tickets td:nth-child(5) {
-  width: 5.5rem;
 }
