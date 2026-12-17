@@ -17,6 +17,9 @@ import {
 } from "lucide-react";
 
 import EmbedFrame from "@/components/stays/EmbedFrame";
+import EventCards from "@/components/stays/EventCards";
+import type { PublicEvent } from "@/lib/events";
+import { eventsText } from "@/lib/events-text";
 import StaySearch from "@/components/stays/StaySearch";
 import VoiceCall from "@/components/VoiceCall";
 import { Photo, RatingBadge } from "@/components/stays/bits";
@@ -53,7 +56,13 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/stays/[slu
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const { venue } = await load(slug, "");
-  return venue ? { title: `${venue.name}${venue.place ? ` · ${venue.place}` : ""}` } : {};
+  if (!venue) return {};
+  return {
+    title: `${venue.name}${venue.place ? ` · ${venue.place}` : ""}`,
+    // Off the Reviewslip search, taking bookings on its own website only: its
+    // page here is for its own guests, not for search engines.
+    ...(venue.listed ? {} : { robots: { index: false, follow: false } }),
+  };
 }
 
 /**
@@ -71,6 +80,16 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
 
   const { venue, error } = await load(slug, stayQuery({ ...stay, q: "" }));
   if (!venue) notFound();
+  const e = eventsText(lang);
+  // What's on, unless this is the embed for one room. A venue with no events,
+  // or the events service not answering, just has no section.
+  const whatsOn =
+    embed.room === null
+      ? await market<{ currency: string; events: PublicEvent[] }>(`/venues/${encodeURIComponent(slug)}/events`).catch(
+          () => null
+        )
+      : null;
+  const upcoming = whatsOn?.events.slice(0, 4) ?? [];
 
   const links = contactLinks(venue.profile.contact);
   // Every venue has a line on the softphone; its button shows only while
@@ -83,13 +102,19 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
   const gallery = pool.slice(0, pool.length >= 5 ? 5 : pool.length >= 3 ? 3 : 1);
   const here = localizedPath(lang, `/stays/${venue.slug}`);
   const results = withEmbed(localizedPath(lang, `/stays?${stayQuery(stay)}`), embed);
+  // An embed on a room's own page shows that room; any other, or a room since
+  // removed, shows them all.
+  const shown = venue.rooms.some((r) => r.id === embed.room)
+    ? venue.rooms.filter((r) => r.id === embed.room)
+    : venue.rooms;
 
   return (
     <EmbedFrame embed={embed}>
       <div className={`wrap ${styles.page}`} style={{ paddingBottom: "1.25rem" }}>
         {/* No way back to "all stays" from an embed locked to this venue: on a
-            hotel's own website, the other hotels are not its to show. */}
-        {!embed.venue && (
+            hotel's own website, the other hotels are not its to show. Nor
+            from a venue that is not on the search at all. */}
+        {!embed.venue && venue.listed && (
           <nav className={styles.crumbs} aria-label="Breadcrumb">
             <Link href={results}>{t.backToResults}</Link>
             <span aria-hidden>›</span>
@@ -115,7 +140,14 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
               <RatingBadge rating={venue.rating} t={t} />
             </div>
           </div>
-          <a href="#rooms" className="btn btn-go">{t.roomsTitle}</a>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            {upcoming.length > 0 && (
+              <a href="#events" className="btn">
+                {e.whatsOn}
+              </a>
+            )}
+            <a href="#rooms" className="btn btn-go">{t.roomsTitle}</a>
+          </div>
         </div>
 
         <div className={`${styles.gallery} ${gallery.length <= 1 ? styles.galleryOne : gallery.length === 3 ? styles.galleryThree : ""}`}>
@@ -149,7 +181,7 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
               </h2>
               {!venue.stay && <p className={styles.muted}>{t.addDates}</p>}
 
-              {venue.rooms.map((room) => (
+              {shown.map((room) => (
                 <article key={room.id} className={styles.room} aria-labelledby={`room-${room.id}`}>
                   <header className={styles.roomHead}>
                     <h3 className={styles.roomName} id={`room-${room.id}`}>{room.name}</h3>
@@ -258,6 +290,26 @@ export default async function VenuePage({ params, searchParams }: PageProps<"/[l
                 </article>
               ))}
             </section>
+
+            {upcoming.length > 0 && whatsOn && (
+              <section id="events" className={styles.section} aria-labelledby="events-title">
+                <h2 className={styles.h2} id="events-title">
+                  {e.whatsOn}
+                </h2>
+                <EventCards
+                  events={upcoming}
+                  currency={whatsOn.currency}
+                  lang={lang}
+                  e={e}
+                  href={(id) => withEmbed(localizedPath(lang, `/stays/${venue.slug}/events/${id}`), embed)}
+                />
+                {whatsOn.events.length > upcoming.length && (
+                  <p style={{ margin: "0.75rem 0 0" }}>
+                    <Link href={withEmbed(localizedPath(lang, `/stays/${venue.slug}/events`), embed)}>{e.allEvents}</Link>
+                  </p>
+                )}
+              </section>
+            )}
 
             {venue.profile.about && (
               <section className={styles.section} aria-labelledby="about-title">

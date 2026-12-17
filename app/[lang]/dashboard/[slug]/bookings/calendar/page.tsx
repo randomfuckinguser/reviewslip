@@ -22,9 +22,11 @@ import {
   daysInMonth,
   monthLabel,
   monthStart,
+  shift,
   todayAt,
 } from "@/lib/nights";
 import { isLocale, type Locale } from "@/lib/i18n/config";
+import { EVENT_STATE, eventDay, type EventList } from "@/lib/events";
 import { localizedPath } from "@/lib/i18n/routing";
 
 export const metadata: Metadata = {
@@ -76,13 +78,15 @@ export default async function CalendarPage({
 
   let data: CalendarWindow;
   let plans: { plans: RatePlan[] };
+  let events: EventList;
   try {
-    [data, plans] = await Promise.all([
+    [data, plans, events] = await Promise.all([
       call<CalendarWindow>(
         `/businesses/${slug}/calendar?start=${start}&days=${days}`,
         { token }
       ),
       call<{ plans: RatePlan[] }>(`/businesses/${slug}/rates`, { token }),
+      call<EventList>(`/businesses/${slug}/events?from=${start}&to=${shift(start, days - 1)}`, { token }),
     ]);
   } catch (err) {
     if ((err as { status?: number }).status === 404) notFound();
@@ -297,6 +301,30 @@ export default async function CalendarPage({
     />
 
     <RoomTypeFilter groups={groups} />
+
+    {/* The month's events, beside the rooms: a chip each, opening its guest list. */}
+    {events.events.length > 0 ? (
+      <nav className="cal-events" aria-label="Events this month">
+        <span className="cal-events-h">Events</span>
+        {events.events.map((e) => (
+          <Link
+            key={e.id}
+            className="cal-event"
+            data-state={e.state}
+            href={localizedPath(locale, `/dashboard/${slug}/events/${e.id}`)}
+            title={`${e.title}: ${EVENT_STATE[e.state].label}, ${e.sold} of ${e.capacity} booked`}
+          >
+            <span className="cal-event-when">
+              {eventDay(e.day, false)} {e.startsAt}
+            </span>
+            <span className="cal-event-title">{e.title}</span>
+            <span className="cal-event-count">
+              {e.state === "cancelled" ? "Cancelled" : `${e.sold}/${e.capacity}`}
+            </span>
+          </Link>
+        ))}
+      </nav>
+    ) : null}
 
     {data.rooms.length === 0 ? (
       <p className="admin-empty">

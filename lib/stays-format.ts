@@ -170,6 +170,9 @@ export function photoSrc(id: number): string {
  *
  * - embed=1   the flag: no site header or footer, height reported to the host
  * - venue     lock to one venue: results go straight to it, no "All stays"
+ * - onlyroom  with venue, one room type only: the embed on a room's own page.
+ *              Not "room": the checkout's address already uses that for the
+ *              room the guest picked.
  * - accent    the host site's colour for the main buttons, as hex without #
  * - theme     light (the default: most host sites are), dark, or auto to
  *             follow the visitor's own setting
@@ -177,19 +180,23 @@ export function photoSrc(id: number): string {
 export interface Embed {
   on: boolean;
   venue: string | null;
+  room: number | null;
   accent: string | null;
   theme: "light" | "dark" | "auto";
 }
 
-export const NO_EMBED: Embed = { on: false, venue: null, accent: null, theme: "auto" };
+export const NO_EMBED: Embed = { on: false, venue: null, room: null, accent: null, theme: "auto" };
 
 export function embedFrom(params: Params): Embed {
   if (one(params, "embed") !== "1") return NO_EMBED;
   const venue = one(params, "venue").toLowerCase();
   const accent = one(params, "accent").replace(/^#/, "").toLowerCase();
+  const room = one(params, "onlyroom");
+  const lockedVenue = /^[a-z0-9][a-z0-9-]{0,31}$/.test(venue) ? venue : null;
   return {
     on: true,
-    venue: /^[a-z0-9][a-z0-9-]{0,31}$/.test(venue) ? venue : null,
+    venue: lockedVenue,
+    room: lockedVenue && /^\d{1,9}$/.test(room) ? Number(room) : null,
     // Hex only: it ends up in a style attribute.
     accent: /^([0-9a-f]{3}|[0-9a-f]{6})$/.test(accent) ? accent : null,
     theme: one(params, "theme") === "dark" ? "dark" : one(params, "theme") === "auto" ? "auto" : "light",
@@ -202,6 +209,7 @@ export function embedQuery(embed: Embed): Record<string, string> {
   return {
     embed: "1",
     ...(embed.venue ? { venue: embed.venue } : {}),
+    ...(embed.room ? { onlyroom: String(embed.room) } : {}),
     ...(embed.accent ? { accent: embed.accent } : {}),
     ...(embed.theme !== "light" ? { theme: embed.theme } : {}),
   };

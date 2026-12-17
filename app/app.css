@@ -3589,3 +3589,281 @@ body.has-side-panel .app .tl-notes {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Events: one event's glance panel and its guest list with the door. */
+.app .ev-glance {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.app .ev-glance > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs14);
+}
+
+.app .ev-glance dt {
+  color: var(--muted-foreground);
+}
+
+.app .ev-glance dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+
+.app .ev-meter {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.app .ev-types {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: var(--fs12);
+  color: var(--muted-foreground);
+}
+
+.app .ev-types li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0;
+}
+
+.app .ev-share-h {
+  margin: 1rem 0 0.25rem;
+  font-size: var(--fs14);
+  font-weight: 600;
+}
+
+.app .ev-share {
+  margin: 0;
+  font-size: var(--fs14);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.app .ev-guests {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.app .ev-guests-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.app .ev-guests-bar .desk-find {
+  flex: 0 1 20rem;
+  min-width: 0;
+}
+
+.app .ev-said {
+  margin: 0;
+  font-size: var(--fs14);
+  color: var(--success, inherit);
+}
+
+.app .ev-said.is-bad {
+  color: var(--destructive);
+}
+
+.app .ev-sell {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.app .ev-sell-who,
+.app .ev-sell-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.app .ev-sell label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.app .ev-sell label > span {
+  font-size: var(--fs12);
+  font-weight: 500;
+}
+
+.app .ev-sell-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.app .ev-sell-go > span {
+  margin-right: auto;
+  font-size: var(--fs14);
+  font-weight: 500;
+}
+
+.app .ev-contact {
+  display: block;
+  font-size: var(--fs12);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.app .ev-acts {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.app .ev-acts .btn + .btn {
+  margin-left: 0.4rem;
+}
+
+.app tr.is-muted td {
+  color: var(--muted-foreground);
+}
+
+.app td.mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--fs12);
+}
+
+/* Today: the day's events, one line each. */
+.app .today-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.app .today-events li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs14);
+}
+
+.app .today-events li:last-child {
+  border-bottom: 0;
+}
+
+.app .today-ev-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 3rem;
+}
+
+.app .today-ev-title {
+  font-weight: 500;
+}
+
+.app .today-ev-count {
+  margin-left: auto;
+  color: var(--muted-foreground);
+}
+
+/* Calendar: the month's events, a chip each. */
+.app .cal-events {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.app .cal-events-h {
+  font-size: var(--fs12);
+  font-weight: 600;
+  color: var(--muted-foreground);
+  margin-right: 0.25rem;
+}
+
+.app .cal-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--jade, var(--primary));
+  border-radius: 4px;
+  font-size: var(--fs12);
+  color: inherit;
+  text-decoration: none;
+  background: var(--card, transparent);
+}
+
+.app .cal-event:hover {
+  background: var(--muted);
+}
+
+.app .cal-event[data-state="cancelled"],
+.app .cal-event[data-state="finished"],
+.app .cal-event[data-state="draft"] {
+  border-left-color: var(--border);
+  color: var(--muted-foreground);
+}
+
+.app .cal-event-when {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.app .cal-event-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 16rem;
+}
+
+.app .cal-event-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.app .page-body.ev-list {
+  display: grid;
+  gap: 1rem;
+}
+
+/* The ticket types: inputs that fill their cells, a narrow Sold. */
+.app table.ev-tickets.admin-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+
+.app table.ev-tickets td > input {
+  width: 100%;
+  min-width: 0;
+}
+
+.app table.ev-tickets th:nth-child(4),
+.app table.ev-tickets td:nth-child(4) {
+  width: 3.5rem;
+}
+
+.app table.ev-tickets th:nth-child(5),
+.app table.ev-tickets td:nth-child(5) {
+  width: 5.5rem;
+}

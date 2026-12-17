@@ -141,8 +141,8 @@ export const TOURS: TourDef[] = [
     summary: "What guests see when they book you directly.",
     screen: "/bookings/online",
     steps: [
-      { id: "ob-listing", title: "Listing", body: "Whether you are listed on Reviewslip, and what guests read: the place, check-in times, amenities, contact and payment." },
-      { id: "ob-embed", title: "On Your Website", body: "Code that puts the same booking pages on your own website." },
+      { id: "ob-listing", title: "Listing", body: "Whether you are listed on Reviewslip, whether guests can book on your own website, and what guests read: the place, check-in times, amenities, contact and payment." },
+      { id: "ob-embed", title: "On Your Website", body: "Booking on your own website: pick a whole booking page, a Book Now button or a link; show your rooms, one room type, your events or one event; then Copy and paste it. Bookings land on your calendar, and tickets on the event's guest list, from Your Website." },
       { id: "ob-photos", title: "Photos", body: "Pictures of the venue itself. Each room's photos go with that room below." },
       { id: "ob-rooms", title: "Rooms", body: "What guests see for each room type: photos, bed, size, what is in the room and the rates offered." },
     ],
@@ -230,6 +230,17 @@ export const TOURS: TourDef[] = [
     ],
   },
 ];
+
+TOURS.push({
+  id: "events",
+  version: 1,
+  title: "Events",
+  summary: "Gigs, quiz nights, classes and parties that guests book places at.",
+  screen: "/events",
+  steps: [
+    { id: "ev-list", title: "What Is Coming Up", body: "Each event with its day, how many places are sold and checked in, and the takings. A row opens the event: its tickets, and the guest list where you sell at the door and check people in." },
+  ],
+});
 
 TOURS.push({
   id: "customers",

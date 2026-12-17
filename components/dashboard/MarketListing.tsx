@@ -9,6 +9,8 @@ import styles from "./MarketListing.module.css";
 
 export interface ListingDraft {
   listed: boolean;
+  /** Booking on the venue's own website (the embed code), listed or not. */
+  directBooking: boolean;
   place: string;
   profile: MarketProfile;
 }
@@ -51,7 +53,11 @@ export default function MarketListing({
       }
       setSaved(draft);
       setMessage({
-        text: draft.listed ? "Saved. Guests can find and book you on Reviewslip." : "Saved. You are not listed.",
+        text: draft.listed
+          ? "Saved. Guests can find and book you on Reviewslip and on your website."
+          : draft.directBooking
+            ? "Saved. Guests can book on your website, and you are not on the Reviewslip search."
+            : "Saved. You are not taking online bookings.",
         error: false,
       });
     });
@@ -59,15 +65,34 @@ export default function MarketListing({
 
   return (
     <div className={styles.stack}>
-      <label className={styles.toggle}>
-        <input type="checkbox" checked={draft.listed} onChange={(e) => setDraft({ ...draft, listed: e.target.checked })} />
-        <span>
-          <strong>List on Reviewslip</strong>
-          <span className={styles.hint}>
-            Guests searching Reviewslip see your rooms, prices and availability, and book directly. No commission.
+      <div className={styles.row2}>
+        <label className={styles.toggle}>
+          <input type="checkbox" checked={draft.listed} onChange={(e) => setDraft({ ...draft, listed: e.target.checked })} />
+          <span>
+            <strong>List on Reviewslip</strong>
+            <span className={styles.hint}>
+              Guests searching Reviewslip see your rooms, prices and availability, and book directly. No commission.
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+        {/* Listing includes it: a listed venue's code and link work anyway. */}
+        <label className={styles.toggle}>
+          <input
+            type="checkbox"
+            checked={draft.listed || draft.directBooking}
+            disabled={draft.listed}
+            onChange={(e) => setDraft({ ...draft, directBooking: e.target.checked })}
+          />
+          <span>
+            <strong>Take Bookings on Your Website</strong>
+            <span className={styles.hint}>
+              {draft.listed
+                ? "On while you are listed. Switch listing off to take bookings on your website only."
+                : "Guests book on your own website with the code under On Your Website, without you being on the Reviewslip search."}
+            </span>
+          </span>
+        </label>
+      </div>
 
       <div className={styles.row2}>
         <label className={styles.field}>

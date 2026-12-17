@@ -2711,6 +2711,18 @@ body:has([data-embed]) {
   background: transparent;
 }
 
+/* The page's colour scheme follows the embed's theme, not the visitor's
+   setting. When a framed page's scheme differs from its frame's, the browser
+   paints an opaque backdrop behind it — a dark band under a light page.
+   Important because the site's theme switcher sets it inline on <html>. */
+html:has([data-embed-theme="light"]) {
+  color-scheme: light !important;
+}
+
+html:has([data-embed-theme="dark"]) {
+  color-scheme: dark !important;
+}
+
 /* The frame paints its own page, so its theme holds even when the visitor's
    differs and the body behind it is the other colour. */
 [data-embed] {

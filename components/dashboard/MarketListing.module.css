@@ -105,6 +105,31 @@
   color: var(--muted-foreground);
 }
 
+/* On Your Website: a swatch to pick the button colour, and the hex beside it
+   to type or paste one. */
+.colour {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+.colour input[type="color"] {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  cursor: pointer;
+}
+
+/* The code to paste: monospace, and wrapping so the whole of it is seen. */
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--fs12);
+  resize: none;
+}
+
 /* Photos. */
 .photos {
   display: grid;

@@ -40,16 +40,22 @@ export default function EmbedFrame({ embed, children }: { embed: Embed; children
     // or the guest lands half way down a page they did not scroll.
     post("navigate", { path: window.location.pathname });
 
+    // The content's own height, not the document's: the document is never
+    // shorter than the frame, so a short page (a few events) could never
+    // shrink a frame that started taller.
+    const content = document.querySelector<HTMLElement>("[data-embed]");
     let last = 0;
     const measure = () => {
-      const height = Math.ceil(document.documentElement.scrollHeight);
+      const height = content
+        ? Math.ceil(content.getBoundingClientRect().bottom + window.scrollY)
+        : Math.ceil(document.documentElement.scrollHeight);
       if (Math.abs(height - last) > 1) {
         last = height;
         post("height", { height });
       }
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(document.body);
+    observer.observe(content ?? document.body);
     measure();
     return () => observer.disconnect();
   }, [embed.on]);

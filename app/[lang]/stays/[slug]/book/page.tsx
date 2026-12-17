@@ -88,6 +88,8 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[la
           planId: Number(data.get("planId")),
           expectTotalMinor: Number(data.get("expectTotalMinor")),
           guest: values,
+          // Booked inside the venue's own website: the desk sees it came from there.
+          channel: embed.on ? "website" : "marketplace",
         },
       });
     } catch (err) {

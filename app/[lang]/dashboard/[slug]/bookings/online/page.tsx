@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
 import PageHeader from "@/components/app-shell/PageHeader";
+import EmbedBuilder from "@/components/dashboard/EmbedBuilder";
+import type { EventList } from "@/lib/events";
 import MarketListing, { type ListingDraft } from "@/components/dashboard/MarketListing";
 import MarketPhotos from "@/components/dashboard/MarketPhotos";
 import MarketRoom, { type PlanTerms } from "@/components/dashboard/MarketRoom";
@@ -46,6 +48,12 @@ export default async function OnlineBookingPage({
 
   const here = localizedPath(locale, `/dashboard/${slug}/bookings/online`);
   const base = `/businesses/${slug}/market`;
+  // Upcoming events on sale, sold out included (a cancellation reopens it),
+  // for the builder's Show list. None, or the call failing, leaves What's On
+  // as the one events choice.
+  const onSale = await call<EventList>(`/businesses/${slug}/events?when=upcoming`, { token })
+    .then((r) => r.events.filter((e) => e.status === "on_sale"))
+    .catch(() => []);
 
   /** Every action here: signed in, one call, the page re-read, any error as text. */
   async function act(path: string, method: string, body?: unknown): Promise<{ error?: string }> {
@@ -97,17 +105,20 @@ export default async function OnlineBookingPage({
 
   const venue = await venueName(slug);
   const publicPage = localizedPath(locale, `/stays/${slug}`);
+  const bookable = data.listed || data.directBooking;
 
   return (
     <>
       <PageHeader tour="online-booking"
         title="Online Booking"
-        sub={`${venue} · ${data.listed ? "Listed on Reviewslip" : "Not listed"}`}
+        sub={`${venue} · ${
+          data.listed ? "Listed on Reviewslip" : data.directBooking ? "Booking on Your Website" : "Not Taking Online Bookings"
+        }`}
         back={localizedPath(locale, `/dashboard/${slug}`)}
       >
-        {data.listed && (
+        {bookable && (
           <a className="btn btn-quiet" href={publicPage} target="_blank" rel="noreferrer">
-            View on Reviewslip
+            {data.listed ? "View on Reviewslip" : "View Booking Page"}
           </a>
         )}
       </PageHeader>
@@ -121,31 +132,29 @@ export default async function OnlineBookingPage({
         <section className="group-box" aria-labelledby="listing-title" data-tour="ob-listing">
           <h2 id="listing-title">Listing</h2>
           <MarketListing
-            initial={{ listed: data.listed, place: data.place, profile: data.profile }}
+            initial={{ listed: data.listed, directBooking: data.directBooking, place: data.place, profile: data.profile }}
             amenities={data.amenities.venue}
             save={saveListing}
           />
         </section>
 
-        {/* The same booking pages on the venue's own website: two lines it
-            pastes into any site builder. public/embed.js does the rest. */}
+        {/* The same booking pages on the venue's own website: a page, a Book
+            Now button or a link, built from a few choices (EmbedBuilder).
+            public/embed.js does the rest. */}
         <section className="group-box" aria-labelledby="embed-title" data-tour="ob-embed">
           <h2 id="embed-title">On Your Website</h2>
-          <p className={styles.hint} style={{ margin: 0 }}>
-            Paste this where you want guests to book on your own website — a Custom HTML block on WordPress, an
-            Embed element on Wix, a Code block on Squarespace. Bookings come here, as they do from Reviewslip.
-            Add <code>data-accent=&quot;#1f4fa3&quot;</code> to match your button colour.
-          </p>
-          <textarea
-            readOnly
-            rows={2}
-            aria-label="Embed code"
-            style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "var(--fs12)" }}
-            value={`<div data-reviewslip-booking data-venue="${slug}"></div>\n<script src="${SITE_URL}/embed.js" async></script>`}
-          />
-          {!data.listed && (
+          {bookable ? (
+            <EmbedBuilder
+              slug={slug}
+              siteUrl={SITE_URL}
+              rooms={data.rooms.map((r) => ({ id: r.id, name: r.name }))}
+              events={onSale.map((e) => ({ id: e.id, title: e.title, day: e.day }))}
+            />
+          ) : (
             <p className={styles.hint} style={{ margin: 0 }}>
-              Switch on List on Reviewslip above first: the embed shows only listed venues.
+              Switch on Take Bookings on Your Website under Listing, and Save, for the code that puts booking on
+              your own website: a whole booking page, a Book Now button, or a link for Facebook, Instagram and
+              LINE.
             </p>
           )}
         </section>
