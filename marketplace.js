@@ -48,12 +48,12 @@ async function photoIds(subscriberId) {
   return { venue, byGroup };
 }
 
-/** A photo for the public site: only a listed, active venue's. */
+/** A photo for the public site: only a bookable, active venue's. */
 async function photo(id) {
   const row = await one(
     `SELECT p.data FROM market_photos p
        JOIN subscribers s ON s.id = p.subscriber_id
-      WHERE p.id = $1 AND s.market_listed AND s.status = 'active'`,
+      WHERE p.id = $1 AND (s.market_listed OR s.direct_booking) AND s.status = 'active'`,
     [id]
   );
   return row ? assets.decodeStoredImage(row.data) : null;
@@ -133,6 +133,7 @@ async function settings(subscriber) {
 
   return {
     listed: subscriber.market_listed === true,
+    directBooking: subscriber.direct_booking === true,
     place: subscriber.place || '',
     currency: currencyOf(subscriber),
     profile: market.parseProfile(subscriber.market_profile),
@@ -159,17 +160,20 @@ async function settings(subscriber) {
 }
 
 /**
- * Listing on, the place guests search by, and the profile.
+ * Listing on, booking from the venue's own website on, the place guests
+ * search by, and the profile.
  *
- * Listing is refused while there is nothing to book: a venue on the search
- * results with no room types is a dead end for the guest who clicks it.
+ * Either is refused while there is nothing to book: a venue on the search
+ * results, or a booking page on its own website, with no room types is a dead
+ * end for the guest who clicks it. Only listing needs a place: nobody
+ * searches for a venue they are already on the website of.
  */
-async function saveSettings({ subscriberId, listed, place, profile }) {
+async function saveSettings({ subscriberId, listed, directBooking, place, profile }) {
   const where = String(place ?? '').trim().replace(/\s+/g, ' ');
   if (where.length > 80) throw fail(400, 'Keep the place under 80 characters, like "San Kamphaeng, Chiang Mai".');
 
-  if (listed) {
-    if (!where) throw fail(400, 'Add the place guests search for before listing, like "Chiang Mai".');
+  if (listed && !where) throw fail(400, 'Add the place guests search for before listing, like "Chiang Mai".');
+  if (listed || directBooking) {
     const priced = await one(
       `SELECT count(*) AS n FROM rate_plans p
          JOIN room_groups g ON g.id = p.group_id
@@ -178,14 +182,14 @@ async function saveSettings({ subscriberId, listed, place, profile }) {
       [subscriberId]
     );
     if (Number(priced.n) === 0) {
-      throw fail(400, 'Set up a room type with rooms and a price on the Rates screen before listing.');
+      throw fail(400, 'Set up a room type with rooms and a price on the Rates screen before taking bookings.');
     }
   }
 
   await query(
-    `UPDATE subscribers SET market_listed = $2, place = $3, market_profile = $4, updated_at = now()
+    `UPDATE subscribers SET market_listed = $2, direct_booking = $3, place = $4, market_profile = $5, updated_at = now()
       WHERE id = $1`,
-    [subscriberId, listed === true, where || null, JSON.stringify(profile)]
+    [subscriberId, listed === true, directBooking === true, where || null, JSON.stringify(profile)]
   );
 }
 
@@ -342,9 +346,15 @@ async function search(stay) {
 
 /* ------------------------------------------------------------- venue page */
 
-async function listedVenue(slug) {
+/**
+ * A venue guests can book: listed on the Reviewslip search, or taking bookings
+ * on its own website only. The search and the place list stay listed-only;
+ * this is for a venue the guest already has the address of.
+ */
+async function bookableVenue(slug) {
   return one(
-    `SELECT * FROM subscribers WHERE slug = $1 AND market_listed AND status = 'active'`,
+    `SELECT * FROM subscribers
+      WHERE slug = $1 AND (market_listed OR direct_booking) AND status = 'active'`,
     [String(slug ?? '').toLowerCase()]
   );
 }
@@ -354,7 +364,7 @@ async function listedVenue(slug) {
  * types — priced for the stay when there is one, without prices when not.
  */
 async function venue(slug, stay = null) {
-  const subscriber = await listedVenue(slug);
+  const subscriber = await bookableVenue(slug);
   if (!subscriber) return null;
 
   const today = nights.todayAt('Asia/Bangkok');
@@ -373,6 +383,9 @@ async function venue(slug, stay = null) {
     slug: subscriber.slug,
     name: subscriber.name,
     place: subscriber.place,
+    // Off the search: the page is kept out of search engines and has no way
+    // back to the search results.
+    listed: subscriber.market_listed === true,
     currency: currencyOf(subscriber),
     reviewUrl: publicUrl(subscriber.slug),
     profile,
@@ -407,10 +420,14 @@ async function venue(slug, stay = null) {
  * Unassigned, like every channel booking: the guest booked a type, and which
  * room is the front desk's call.
  *
+ * `channel` is where the guest booked: 'website' for the venue's own website
+ * (the embed code), 'marketplace' for reviewslip.com. It is the booking's
+ * source, so the desk can see which one brings the bookings.
+ *
  * @returns {Promise<{reference: string, key: string|null}>}
  */
-async function book({ slug, groupId, planId, expectTotalMinor, stay, guest }) {
-  const subscriber = await listedVenue(slug);
+async function book({ slug, groupId, planId, expectTotalMinor, stay, guest, channel = 'marketplace' }) {
+  const subscriber = await bookableVenue(slug);
   if (!subscriber) throw fail(404, 'That venue is not taking bookings here.');
 
   const list = nights.nightsBetween(stay.arrival, stay.departure);
@@ -467,7 +484,7 @@ async function book({ slug, groupId, planId, expectTotalMinor, stay, guest }) {
            (subscriber_id, group_id, guest_name, guest_email, guest_phone, adults, children,
             arrival, departure, status, source, notes, rate_plan_id, total_minor,
             reference, due_now_minor, payment_status, free_cancel_until, customer_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'confirmed','marketplace',$10,$11,$12,$13,$14,'not_connected',$15,$16)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'confirmed',$17,$10,$11,$12,$13,$14,'not_connected',$15,$16)`,
         [
           subscriber.id,
           groupId,
@@ -485,6 +502,7 @@ async function book({ slug, groupId, planId, expectTotalMinor, stay, guest }) {
           market.dueNow(price.totalMinor, payment),
           freeCancelUntil,
           customerId,
+          channel === 'website' ? 'website' : 'marketplace',
         ]
       );
     }
@@ -778,6 +796,7 @@ async function venueEmail(subscriberId) {
 }
 
 module.exports = {
+  bookableVenue,
   photo,
   ownPhoto,
   addPhoto,

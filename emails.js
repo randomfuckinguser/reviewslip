@@ -245,6 +245,74 @@ function bookingAlertEmail(input) {
 }
 
 /**
+ * Tickets for an event, confirmed — to the guest. The reference is what they
+ * show at the door.
+ */
+function eventBookingEmail(input) {
+  const place = clean(input.venue, 120);
+  const who = clean(input.guestName, 120);
+  const title = clean(input.title, 120);
+  const subject = `Your tickets for ${title} at ${place} · ${input.reference}`;
+  const rows = [
+    ['Reference', input.reference],
+    ['Event', title],
+    ['When', input.when],
+    ['Tickets', clean(input.tickets, 400)],
+    ['Total', input.total],
+    ['Payment', input.payment],
+  ];
+  const text = [
+    who ? `Hello ${who},` : 'Hello,',
+    '',
+    `Your tickets for ${title} at ${place} are booked. Show the reference at the door.`,
+    '',
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    `See your booking: ${input.link}`,
+    input.contact ? `Questions? Contact ${place}: ${input.contact}` : '',
+    '',
+    `— ${place}, booked through Reviewslip`,
+  ].join('\n');
+  const html = [
+    '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.6;color:#1b2a23;max-width:34rem">',
+    `<p>${who ? `Hello ${escapeHtml(who)},` : 'Hello,'}</p>`,
+    `<p>Your tickets for <strong>${escapeHtml(title)}</strong> at <strong>${escapeHtml(place)}</strong> are booked. Show the reference at the door.</p>`,
+    rowsHtml(rows),
+    `<p><a href="${escapeHtml(input.link)}">See your booking</a></p>`,
+    input.contact
+      ? `<p style="font-size:0.9em;color:#5a6b63">Questions? Contact ${escapeHtml(place)}: ${escapeHtml(input.contact)}</p>`
+      : '',
+    `<p style="font-size:0.9em;color:#5a6b63">— ${escapeHtml(place)}, booked through Reviewslip</p>`,
+    '</div>',
+  ].join('');
+  return { subject, text, html };
+}
+
+/** The venue's notice of tickets booked online. */
+function eventBookingAlertEmail(input) {
+  const place = clean(input.venue, 120);
+  const title = clean(input.title, 120);
+  const subject = `Tickets booked: ${clean(input.guestName, 80)}, ${title} · ${input.reference}`;
+  const rows = [
+    ['Reference', input.reference],
+    ['Guest', [clean(input.guestName, 120), input.guestEmail, input.guestPhone].filter(Boolean).join(' · ')],
+    ['Event', `${title}, ${input.when}`],
+    ['Tickets', clean(input.tickets, 400)],
+    ['Total', input.total],
+    ['Places left', String(input.left)],
+    ...(input.requests ? [['Requests', clean(input.requests, 1000)]] : []),
+  ];
+  const text = [`Tickets for ${title} at ${place} were booked online.`, '', ...rows.map(([l, v]) => `${l}: ${v}`)].join('\n');
+  const html = [
+    '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.6;color:#1b2a23;max-width:34rem">',
+    `<p>Tickets for <strong>${escapeHtml(title)}</strong> at <strong>${escapeHtml(place)}</strong> were booked online.</p>`,
+    rowsHtml(rows),
+    '</div>',
+  ].join('');
+  return { subject, text, html };
+}
+
+/**
  * A marketplace booking, cancelled — to the guest.
  *
  * Says who cancelled, because the two cases want different things from the
@@ -579,6 +647,8 @@ function codeEmail({ code, minutes }) {
 }
 
 module.exports = {
+  eventBookingEmail,
+  eventBookingAlertEmail,
   chatEmail,
   chatReplyEmail,
   shareEmail,

@@ -1587,6 +1587,75 @@ const MIGRATIONS = [
   async (c) => {
     await c.query('ALTER TABLE rooms ADD COLUMN cleaned_at timestamptz');
   },
+
+  // Booking from the venue's own website without being on the Reviewslip
+  // search: the embed code and the booking link work for a venue with this
+  // on, listed or not. Listing implies it. See marketplace.bookableVenue.
+  async (c) => {
+    await c.query('ALTER TABLE subscribers ADD COLUMN direct_booking boolean NOT NULL DEFAULT false');
+  },
+
+  // Events: a gig, a quiz night, a class. See venueevents.js. The day and times
+  // are the venue's local ones. Ticket types carry their own price and an
+  // optional limit; a booking's lines freeze the price it was sold at.
+  async (c) => {
+    await c.query(`
+      CREATE TABLE venue_events (
+        id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        subscriber_id integer NOT NULL REFERENCES subscribers (id) ON DELETE CASCADE,
+        title         text NOT NULL,
+        day           date NOT NULL,
+        starts_at     time NOT NULL,
+        ends_at       time,
+        description   text NOT NULL DEFAULT '',
+        capacity      integer NOT NULL CHECK (capacity > 0),
+        status        text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'on_sale', 'cancelled')),
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        updated_at    timestamptz NOT NULL DEFAULT now()
+      )`);
+    await c.query('CREATE INDEX venue_events_day ON venue_events (subscriber_id, day)');
+    await c.query(`
+      CREATE TABLE event_tickets (
+        id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        subscriber_id integer NOT NULL REFERENCES subscribers (id) ON DELETE CASCADE,
+        event_id      integer NOT NULL REFERENCES venue_events (id) ON DELETE CASCADE,
+        name          text NOT NULL,
+        price_minor   integer NOT NULL CHECK (price_minor >= 0),
+        qty_limit     integer CHECK (qty_limit > 0),
+        sort          integer NOT NULL DEFAULT 0
+      )`);
+    await c.query('CREATE INDEX event_tickets_event ON event_tickets (event_id)');
+    await c.query(`
+      CREATE TABLE event_bookings (
+        id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        subscriber_id integer NOT NULL REFERENCES subscribers (id) ON DELETE CASCADE,
+        -- RESTRICT: an event people booked is cancelled, never deleted.
+        event_id      integer NOT NULL REFERENCES venue_events (id) ON DELETE RESTRICT,
+        reference     text NOT NULL UNIQUE,
+        guest_name    text NOT NULL,
+        guest_email   text,
+        guest_phone   text,
+        notes         text,
+        status        text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'checked_in', 'cancelled')),
+        source        text NOT NULL DEFAULT 'desk',
+        total_minor   integer NOT NULL DEFAULT 0,
+        customer_id   integer,
+        checked_in_at timestamptz,
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        updated_at    timestamptz NOT NULL DEFAULT now()
+      )`);
+    await c.query('CREATE INDEX event_bookings_event ON event_bookings (event_id)');
+    await c.query(`
+      CREATE TABLE event_booking_lines (
+        booking_id    integer NOT NULL REFERENCES event_bookings (id) ON DELETE CASCADE,
+        event_id      integer NOT NULL REFERENCES venue_events (id) ON DELETE CASCADE,
+        ticket_id     integer NOT NULL REFERENCES event_tickets (id) ON DELETE RESTRICT,
+        qty           integer NOT NULL CHECK (qty > 0),
+        unit_minor    integer NOT NULL CHECK (unit_minor >= 0),
+        PRIMARY KEY (booking_id, ticket_id)
+      )`);
+    await c.query('CREATE INDEX event_booking_lines_event ON event_booking_lines (event_id)');
+  },
 ];
 
 // Any constant will do; it only has to be the same in every process.

@@ -4,6 +4,7 @@ const express = require('express');
 
 const market = require('./market');
 const marketplace = require('./marketplace');
+const venueEvents = require('./venueevents');
 const emails = require('./emails');
 const mailer = require('./mailer');
 const tariff = require('./tariff');
@@ -123,6 +124,7 @@ router.post('/venues/:slug/bookings', async (req, res, next) => {
       expectTotalMinor: req.body.expectTotalMinor,
       stay,
       guest: guest.guest,
+      channel: req.body.channel === 'website' ? 'website' : 'marketplace',
     });
 
     const view = await marketplace.bookingView(booked.reference);
@@ -189,6 +191,131 @@ router.post('/venues/:slug/bookings', async (req, res, next) => {
     next(err);
   }
 });
+
+/* ------------------------------------------------------------------ events */
+
+/** What is on at a venue: its events on sale, from today. */
+router.get('/venues/:slug/events', async (req, res, next) => {
+  try {
+    const venue = await marketplace.bookableVenue(req.params.slug);
+    if (!venue) return res.status(404).json({ error: 'No such venue on Reviewslip.' });
+    res.json({ venue: { slug: venue.slug, name: venue.name, listed: venue.market_listed === true }, ...(await venueEvents.upcoming(venue.id)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** One event and its tickets. Drafts are not shown; cancelled and past ones say so. */
+router.get('/venues/:slug/events/:id', async (req, res, next) => {
+  try {
+    const venue = await marketplace.bookableVenue(req.params.slug);
+    const id = Number(req.params.id);
+    const found = venue && Number.isSafeInteger(id) ? await venueEvents.publicEvent(venue.id, id) : null;
+    if (!found) return res.status(404).json({ error: 'No such event.' });
+    res.json({ venue: { slug: venue.slug, name: venue.name, listed: venue.market_listed === true }, ...found });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/venues/:slug/events/:id/bookings', async (req, res, next) => {
+  try {
+    if (throttled(`market:event:${req.params.slug}:${req.ip}`, { max: 10 })) {
+      return res.status(429).json({ error: 'Too many tries. Wait a minute and try again.' });
+    }
+    const venue = await marketplace.bookableVenue(req.params.slug);
+    const id = Number(req.params.id);
+    if (!venue || !Number.isSafeInteger(id)) return res.status(404).json({ error: 'No such event.' });
+    const guest = market.validateGuest(req.body.guest);
+    if (!guest.ok) return res.status(400).json({ error: guest.error });
+    const lines = venueEvents.checkLines(req.body.lines);
+    if (!lines.ok) return res.status(400).json({ error: lines.error });
+
+    const booked = await venueEvents.book({
+      subscriberId: venue.id,
+      eventId: id,
+      lines: lines.lines,
+      guest: guest.guest,
+      expectTotalMinor: req.body.expectTotalMinor,
+      source: req.body.channel === 'website' ? 'website' : 'marketplace',
+    });
+
+    const view = await venueEvents.view(booked.reference);
+    const link = `${SITE}/stays/tickets/${booked.reference}?k=${encodeURIComponent(booked.key || '')}`;
+    const when = `${view.event.day}, ${view.event.startsAt}${view.event.endsAt ? `–${view.event.endsAt}` : ''}`;
+    const tickets = view.lines.map((l) => `${l.qty} × ${l.name}`).join(', ');
+    const total = view.totalMinor === 0 ? 'Free' : money(view.currency, view.totalMinor);
+    const contact = [view.venue.contact.phone, view.venue.contact.email].filter(Boolean).join(' · ');
+
+    // After the commit and never fatal, as for a room.
+    mailer
+      .send({
+        to: guest.guest.email,
+        ...emails.eventBookingEmail({
+          venue: view.venue.name,
+          reference: booked.reference,
+          guestName: guest.guest.name,
+          title: view.event.title,
+          when,
+          tickets,
+          total,
+          payment: view.totalMinor === 0 ? 'Nothing to pay.' : `Pay ${total} at the venue.`,
+          link,
+          contact,
+        }),
+      })
+      .catch(() => {});
+    const after = await venueEvents.publicEvent(venue.id, id);
+    marketplace
+      .venueEmail(venue.id)
+      .then((to) =>
+        mailer.send({
+          to,
+          ...emails.eventBookingAlertEmail({
+            venue: view.venue.name,
+            reference: booked.reference,
+            guestName: guest.guest.name,
+            guestEmail: guest.guest.email,
+            guestPhone: guest.guest.phone,
+            title: view.event.title,
+            when,
+            tickets,
+            total,
+            left: after ? after.event.left : 0,
+            requests: guest.guest.requests,
+          }),
+        })
+      )
+      .catch(() => {});
+
+    res.status(201).json({ reference: booked.reference, key: booked.key });
+  } catch (err) {
+    if (err.status === 409 && Number.isSafeInteger(err.totalMinor)) {
+      return res.status(409).json({ error: err.message, totalMinor: err.totalMinor });
+    }
+    next(err);
+  }
+});
+
+/** Tickets again, by reference and key. Every failure is the same 404. */
+router.get('/tickets/:reference', async (req, res, next) => {
+  try {
+    if (throttled(`market:view:${req.ip}`, { max: 60 })) {
+      return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+    }
+    const reference = String(req.params.reference || '').toUpperCase();
+    if (!market.opensBooking(reference, req.query.k)) {
+      return res.status(404).json({ error: 'No tickets with that reference.' });
+    }
+    const view = await venueEvents.view(reference);
+    if (!view) return res.status(404).json({ error: 'No tickets with that reference.' });
+    res.json(view);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/* ---------------------------------------------------------------- bookings */
 
 /** A booking again, by reference and key. Every failure is the same 404. */
 router.get('/bookings/:reference', async (req, res, next) => {

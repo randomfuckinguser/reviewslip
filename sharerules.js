@@ -25,6 +25,9 @@ const DESK_WRITES = [
   /^\/bookings(\/|$)/,
   /^\/guests(\/|$)/,
   /^\/customers(\/|$)/,
+  // Selling at the door and checking people in; not setting events up.
+  /^\/events\/\d+\/bookings$/,
+  /^\/event-bookings(\/|$)/,
   /^\/tm30(\/|\.csv$|$)/,
   /^\/chats(\/|$)/,
   /^\/rooms\/\d+\/(status|housekeeping)$/,

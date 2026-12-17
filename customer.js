@@ -57,6 +57,7 @@ const voicehub = require('./voicehub');
 const sharing = require('./sharing');
 const sharerules = require('./sharerules');
 const chats = require('./chats');
+const venueEvents = require('./venueevents');
 
 // The website: the phone lives beside its dashboard, at /phone/.
 const SITE_URL = String(process.env.SITE_URL || 'https://reviewslip.com').replace(/\/$/, '');
@@ -1139,6 +1140,137 @@ router.get(
   }
 );
 
+/* ------------------------------------------------------------------ events */
+
+/** A handler that answers JSON and passes errors on. */
+function handle(fn) {
+  return async (req, res, next) => {
+    try {
+      await fn(req, res);
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+function positiveId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/**
+ * The Events screen, the calendar and Today. ?from=&to= (YYYY-MM-DD) for a
+ * stretch of days; ?when=upcoming|past for the list's halves.
+ */
+router.get(
+  '/businesses/:slug/events',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
+    const when = ['upcoming', 'past'].includes(req.query.when) ? req.query.when : 'all';
+    res.json(await venueEvents.list(req.venue.id, { from: day(req.query.from), to: day(req.query.to), when }));
+  })
+);
+
+router.post(
+  '/businesses/:slug/events',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const checked = venueEvents.checkEvent(req.body);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const id = await venueEvents.create(req.venue.id, checked.event);
+    res.status(201).json({ id });
+  })
+);
+
+/** A reference typed or scanned at the door: which event, which booking. */
+router.get(
+  '/businesses/:slug/event-bookings/find',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const found = await venueEvents.byReference(req.venue.id, req.query.reference);
+    if (!found) return res.status(404).json({ error: 'No tickets with that reference.' });
+    res.json({ bookingId: found.id, eventId: found.event_id });
+  })
+);
+
+router.get(
+  '/businesses/:slug/events/:id',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    const found = id && (await venueEvents.get(req.venue.id, id));
+    if (!found) return res.status(404).json({ error: 'No such event.' });
+    res.json(found);
+  })
+);
+
+router.put(
+  '/businesses/:slug/events/:id',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such event.' });
+    const checked = venueEvents.checkEvent(req.body);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    await venueEvents.update(req.venue.id, id, checked.event);
+    res.json(await venueEvents.get(req.venue.id, id));
+  })
+);
+
+router.delete(
+  '/businesses/:slug/events/:id',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such event.' });
+    await venueEvents.remove(req.venue.id, id);
+    res.status(204).end();
+  })
+);
+
+/** Tickets sold at the door or over the phone. Email and phone optional. */
+router.post(
+  '/businesses/:slug/events/:id/bookings',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such event.' });
+    const guest = venueEvents.checkDeskGuest(req.body.guest);
+    if (!guest.ok) return res.status(400).json({ error: guest.error });
+    const lines = venueEvents.checkLines(req.body.lines);
+    if (!lines.ok) return res.status(400).json({ error: lines.error });
+    const booked = await venueEvents.book({
+      subscriberId: req.venue.id,
+      eventId: id,
+      lines: lines.lines,
+      guest: guest.guest,
+      source: 'desk',
+    });
+    res.status(201).json({ id: booked.id, reference: booked.reference });
+  })
+);
+
+/** Check in, undo it, or cancel. */
+router.post(
+  '/businesses/:slug/event-bookings/:id/status',
+  requireAccount,
+  requireOwnVenue,
+  handle(async (req, res) => {
+    const id = positiveId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'No such booking.' });
+    await venueEvents.setBookingStatus(req.venue.id, id, String(req.body?.status ?? ''));
+    res.status(204).end();
+  })
+);
+
 /* ------------------------------------------------------------- marketplace */
 
 /** What the Online Booking screen edits: listing, profile, rooms, rates, photos. */
@@ -1166,6 +1298,7 @@ router.put(
       await marketplace.saveSettings({
         subscriberId: req.venue.id,
         listed: req.body?.listed === true,
+        directBooking: req.body?.directBooking === true,
         place: req.body?.place,
         profile: checked.profile,
       });
